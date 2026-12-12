@@ -50,5 +50,13 @@ constexpr uint16_t RPM_PRE_ALERT          = 5200;
 constexpr uint16_t RPM_SHIFT_OPTIMAL      = 5700;
 constexpr uint16_t RPM_OVER_REV           = 6000;
 constexpr int16_t  COOLANT_OVERHEAT_C     = 103;
+constexpr float    RPM_EMA_ALPHA_NORMAL   = 0.30f;
+constexpr float    RPM_EMA_ALPHA_RACING   = 0.50f;
+
+// Bluetooth SPP ELM327 Reconnect & Timeouts
+constexpr const char* ELM327_DEVICE_NAME     = "OBDII";
+constexpr const char* ELM327_PIN             = "1234";
+constexpr uint32_t    BT_RECONNECT_INTERVAL_MS = 2500;
+constexpr uint32_t    ELM_RESPONSE_TIMEOUT_MS  = 1000;
 
 }  // namespace Config

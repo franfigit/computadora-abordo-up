@@ -2,6 +2,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "BtObdManager.h"
 #include "Config.h"
 #include "DisplayManager.h"
 #include "VehicleData.h"
@@ -10,11 +11,13 @@ namespace {
 
 VehicleDataStore gVehicleStore;
 DisplayManager gDisplay;
+BtObdManager gBtObd(gVehicleStore);
 
 void BT_OBD_Task(void* /*pvParameters*/) {
+    gBtObd.begin();
     for (;;) {
-        // Ticket #3 will implement ELM327 BluetoothSerial SPP & OBD polling here.
-        vTaskDelay(pdMS_TO_TICKS(100));
+        gBtObd.tick();
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 

@@ -2,7 +2,10 @@
 
 #ifdef ARDUINO
 
+#include <cmath>
 #include <cstdio>
+
+#include "ObdParser.h"
 
 namespace {
 constexpr uint16_t COLOR_BG      = TFT_BLACK;
@@ -51,9 +54,20 @@ void DisplayManager::drawNormalStaticLayout() {
     needsStaticRedraw_ = false;
 }
 
-void DisplayManager::renderRpmBarSprite(uint16_t rpm) {
+void DisplayManager::renderRpmBarSprite(uint16_t rpm, bool obdConnected) {
     spriteRpmBar_.fillSprite(COLOR_BG);
     spriteRpmBar_.drawRect(0, 0, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H, COLOR_GRID);
+
+    if (!obdConnected) {
+        spriteRpmBar_.setTextDatum(MC_DATUM);
+        spriteRpmBar_.setTextColor(COLOR_BAR_HI);
+        spriteRpmBar_.drawString("OBD: RECONECTANDO...",
+                                 Config::SPRITE_RPM_BAR_W / 2,
+                                 Config::SPRITE_RPM_BAR_H / 2,
+                                 2);
+        spriteRpmBar_.pushSprite(8, 6);
+        return;
+    }
 
     const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
     const int32_t maxFillW = Config::SPRITE_RPM_BAR_W - 4;
@@ -97,7 +111,15 @@ void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
         drawNormalStaticLayout();
     }
 
-    renderRpmBarSprite(data.rpm_raw);
+    if (data.obd_connected) {
+        displayRpm_ = ObdParser::interpolateRpmEma(
+            displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(data.current_mode));
+    } else {
+        displayRpm_ = 0.0f;
+    }
+
+    const uint16_t smoothedRpm = static_cast<uint16_t>(std::lround(displayRpm_));
+    renderRpmBarSprite(smoothedRpm, data.obd_connected);
 
     char buf[24];
     if (data.obd_connected) {
