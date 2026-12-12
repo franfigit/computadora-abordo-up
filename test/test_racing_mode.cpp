@@ -15,30 +15,30 @@ void test_racing_scheduler_continuous_rpm_and_5s_coolant_injection() {
 
     // Continuous 010C1 RPM polling before 5000 ms has elapsed
     auto q0 = sched.nextQuery(1000);
-    assert(q0.kind == NormalQueryKind::RPM);
+    assert(q0.kind == ObdQueryKind::RPM);
     assert(std::string_view(q0.command) == "010C1\r");
 
     auto q1 = sched.nextQuery(3500);
-    assert(q1.kind == NormalQueryKind::RPM);
+    assert(q1.kind == ObdQueryKind::RPM);
     assert(std::string_view(q1.command) == "010C1\r");
 
     auto q2 = sched.nextQuery(5999);
-    assert(q2.kind == NormalQueryKind::RPM);
+    assert(q2.kind == ObdQueryKind::RPM);
     assert(std::string_view(q2.command) == "010C1\r");
 
     // At 5000 ms elapsed (1000 + 5000 = 6000), inject 01051 coolant
     auto q3 = sched.nextQuery(6000);
-    assert(q3.kind == NormalQueryKind::COOLANT);
+    assert(q3.kind == ObdQueryKind::COOLANT);
     assert(std::string_view(q3.command) == "01051\r");
 
     // Immediately after injection, resume continuous 010C1
     auto q4 = sched.nextQuery(6050);
-    assert(q4.kind == NormalQueryKind::RPM);
+    assert(q4.kind == ObdQueryKind::RPM);
     assert(std::string_view(q4.command) == "010C1\r");
 
     // Next coolant injection at 6000 + 5000 = 11000 ms
     auto q5 = sched.nextQuery(11000);
-    assert(q5.kind == NormalQueryKind::COOLANT);
+    assert(q5.kind == ObdQueryKind::COOLANT);
     assert(std::string_view(q5.command) == "01051\r");
 }
 

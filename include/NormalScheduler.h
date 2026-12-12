@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-enum class NormalQueryKind : uint8_t {
+enum class ObdQueryKind : uint8_t {
     RPM = 0,
     COOLANT,
     SPEED,
@@ -12,7 +12,7 @@ enum class NormalQueryKind : uint8_t {
 };
 
 struct ScheduledQuery {
-    NormalQueryKind kind;
+    ObdQueryKind kind;
     const char* command;
 };
 

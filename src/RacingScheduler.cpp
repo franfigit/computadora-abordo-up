@@ -3,15 +3,15 @@
 ScheduledQuery RacingScheduler::nextQuery(uint32_t nowMs) {
     if ((nowMs - lastCoolantMs_) >= coolantIntervalMs_) {
         lastCoolantMs_ = nowMs;
-        return ScheduledQuery{NormalQueryKind::COOLANT, "01051\r"};
+        return ScheduledQuery{ObdQueryKind::COOLANT, "01051\r"};
     }
     if (idleActive_ &&
         (nowMs - idleSinceMs_) > idleAtrvTriggerMs_ &&
         (nowMs - lastAtrvMs_) >= idleAtrvIntervalMs_) {
         lastAtrvMs_ = nowMs;
-        return ScheduledQuery{NormalQueryKind::BATTERY, "ATRV\r"};
+        return ScheduledQuery{ObdQueryKind::BATTERY, "ATRV\r"};
     }
-    return ScheduledQuery{NormalQueryKind::RPM, "010C1\r"};
+    return ScheduledQuery{ObdQueryKind::RPM, "010C1\r"};
 }
 
 void RacingScheduler::recordRpmSample(uint16_t rpm, bool valid, uint32_t nowMs) {

@@ -40,14 +40,16 @@ public:
      */
     void renderRacing(const VehicleData& data, uint32_t nowMs);
 
-    void renderNormalPlaceholder(const VehicleData& data);
-
     void invalidateStaticLayout() { needsStaticRedraw_ = true; }
 
 private:
 #ifdef ARDUINO
     void drawNormalStaticLayout(NormalSubView subView);
     void drawRacingStaticLayout(const ShiftLightState& shiftState, bool overheat);
+    bool drawRpmBarBase(uint16_t rpm, uint16_t bgColor, uint16_t barColor,
+                        int32_t fillY, int32_t fillH, int32_t pushY,
+                        bool obdConnected, bool drawBorder);
+    uint16_t updateSmoothedRpm(const VehicleData& data, OperatingMode mode);
     void renderRpmBarSprite(uint16_t rpm, const char* gearLabel, bool obdConnected);
     void renderRacingRpmBarSprite(uint16_t rpm, const ShiftLightState& shiftState, bool obdConnected);
     void renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
