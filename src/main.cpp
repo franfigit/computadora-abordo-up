@@ -55,6 +55,11 @@ void UI_Render_Task(void* /*pvParameters*/) {
             gDisplay.invalidateStaticLayout();
         }
 
+        gPower.updateEngineOffState(snap.battery_v, nowMs);
+        if (gPower.shouldEnterDeepSleep()) {
+            gPower.enterDeepSleep();
+        }
+
         gDisplay.render(snap, nowMs);
         vTaskDelayUntil(&lastWakeTime, framePeriod);
     }

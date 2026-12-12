@@ -183,6 +183,10 @@ void BtObdManager::pollNormalCycle() {
 void BtObdManager::pollRacingCycle() {
     const ScheduledQuery query = racingScheduler_.nextQuery(millis());
     const std::string resp = sendCommand(query.command, Config::ELM_RESPONSE_TIMEOUT_MS);
+    if (query.kind == NormalQueryKind::RPM) {
+        const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
+        racingScheduler_.recordRpmSample(parsed.rpm_rounded, parsed.ok(), millis());
+    }
     applyTelemetryQuery(query, resp);
 }
 

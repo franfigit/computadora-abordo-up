@@ -52,8 +52,10 @@ constexpr uint16_t RPM_OVER_REV           = 6000;
 constexpr int16_t  COOLANT_OVERHEAT_C     = 103;
 constexpr float    RPM_EMA_ALPHA_NORMAL   = 0.30f;
 constexpr float    RPM_EMA_ALPHA_RACING   = 0.50f;
-constexpr uint32_t RACING_COOLANT_INTERVAL_MS  = 5000;
-constexpr uint32_t SHIFT_BLINK_HALF_PERIOD_MS  = 50;  // 10 Hz (50 ms on / 50 ms off)
+constexpr uint32_t RACING_COOLANT_INTERVAL_MS    = 5000;
+constexpr uint32_t RACING_IDLE_ATRV_TRIGGER_MS   = 5000;
+constexpr uint32_t RACING_IDLE_ATRV_INTERVAL_MS  = 5000;
+constexpr uint32_t SHIFT_BLINK_HALF_PERIOD_MS    = 50;  // 10 Hz (50 ms on / 50 ms off)
 
 // Optional Auto-Racing Mode Switching
 constexpr bool     AUTO_RACING_ENABLED      = false;
@@ -79,5 +81,11 @@ constexpr uint32_t PWM_BLK_FREQ_HZ  = 5000;
 constexpr uint8_t  PWM_BLK_RES_BITS = 8;
 constexpr uint8_t  PWM_DUTY_DAY     = 255;  // 100%
 constexpr uint8_t  PWM_DUTY_NIGHT   = 64;   // ~25%
+constexpr uint8_t  PWM_DUTY_DIM_10  = 26;   // ~10% pre-sleep dim
+
+// Engine-Off Detection & Deep Sleep (ATRV < 12.6 V)
+constexpr float    ENGINE_OFF_VOLTAGE_V = 12.6f;
+constexpr uint32_t ENGINE_OFF_DIM_MS    = 30000;  // 30 s -> 10% PWM dim
+constexpr uint32_t ENGINE_OFF_SLEEP_MS  = 60000;  // 60 s -> Deep Sleep
 
 }  // namespace Config
