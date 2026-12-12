@@ -27,6 +27,7 @@ void BtObdManager::begin() {
 void BtObdManager::markDisconnected() {
     elmReady_ = false;
     normalScheduler_.reset();
+    racingScheduler_.reset(millis());
     store_.update([](VehicleData& d) {
         d.obd_connected = false;
         d.rpm_raw = 0;
@@ -90,6 +91,7 @@ bool BtObdManager::connectAndInit() {
     }
     elmReady_ = true;
     normalScheduler_.reset();
+    racingScheduler_.reset(millis());
     store_.update([](VehicleData& d) { d.obd_connected = true; });
     return true;
 }
@@ -127,11 +129,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
             if (parsed.ok()) {
                 store_.update([&parsed](VehicleData& d) {
                     d.coolant_temp_c = parsed.temp_c;
-                    if (d.coolant_temp_c >= Config::COOLANT_OVERHEAT_C) {
-                        d.alert_flags |= ALERT_OVERHEAT;
-                    } else {
-                        d.alert_flags &= static_cast<uint8_t>(~ALERT_OVERHEAT);
-                    }
+                    d.alert_flags = RacingScheduler::evaluateOverheat(d.coolant_temp_c, d.alert_flags);
                 });
             }
             break;
@@ -182,9 +180,10 @@ void BtObdManager::pollNormalCycle() {
     applyTelemetryQuery(query, resp);
 }
 
-void BtObdManager::pollRpm() {
-    const std::string resp = sendCommand("010C1\r", Config::ELM_RESPONSE_TIMEOUT_MS);
-    applyTelemetryQuery(ScheduledQuery{NormalQueryKind::RPM, "010C1\r"}, resp);
+void BtObdManager::pollRacingCycle() {
+    const ScheduledQuery query = racingScheduler_.nextQuery(millis());
+    const std::string resp = sendCommand(query.command, Config::ELM_RESPONSE_TIMEOUT_MS);
+    applyTelemetryQuery(query, resp);
 }
 
 void BtObdManager::tick() {
@@ -205,10 +204,19 @@ void BtObdManager::tick() {
     }
 
     const OperatingMode mode = store_.snapshot().current_mode;
+    if (mode != lastPolledMode_) {
+        lastPolledMode_ = mode;
+        if (mode == OperatingMode::MODE_RACING) {
+            racingScheduler_.reset(millis());
+        } else {
+            normalScheduler_.reset();
+        }
+    }
+
     if (mode == OperatingMode::MODE_NORMAL) {
         pollNormalCycle();
     } else {
-        pollRpm();
+        pollRacingCycle();
     }
 }
 

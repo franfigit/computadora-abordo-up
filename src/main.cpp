@@ -2,6 +2,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "AutoRacingSwitcher.h"
 #include "BtObdManager.h"
 #include "ButtonManager.h"
 #include "Config.h"
@@ -16,6 +17,7 @@ DisplayManager gDisplay;
 BtObdManager gBtObd(gVehicleStore);
 ButtonManager gButton;
 PowerManager gPower;
+AutoRacingSwitcher gAutoRacing(Config::AUTO_RACING_ENABLED);
 
 void BT_OBD_Task(void* /*pvParameters*/) {
     gBtObd.begin();
@@ -36,14 +38,24 @@ void UI_Render_Task(void* /*pvParameters*/) {
             bool redraw = false;
             gVehicleStore.update([&](VehicleData& d) {
                 redraw = ButtonManager::applyGesture(gesture, d, gPower);
+                if (gesture == ButtonGesture::LONG_PRESS) {
+                    gAutoRacing.notifyManualModeChange(d.current_mode);
+                }
             });
             if (redraw) {
                 gDisplay.invalidateStaticLayout();
             }
         }
 
-        const VehicleData snap = gVehicleStore.snapshot();
-        gDisplay.renderNormal(snap, nowMs);
+        VehicleData snap = gVehicleStore.snapshot();
+        OperatingMode autoMode = snap.current_mode;
+        if (gAutoRacing.update(snap.rpm_raw, snap.obd_connected, nowMs, autoMode)) {
+            gVehicleStore.update([autoMode](VehicleData& d) { d.current_mode = autoMode; });
+            snap.current_mode = autoMode;
+            gDisplay.invalidateStaticLayout();
+        }
+
+        gDisplay.render(snap, nowMs);
         vTaskDelayUntil(&lastWakeTime, framePeriod);
     }
 }

@@ -52,6 +52,14 @@ constexpr uint16_t RPM_OVER_REV           = 6000;
 constexpr int16_t  COOLANT_OVERHEAT_C     = 103;
 constexpr float    RPM_EMA_ALPHA_NORMAL   = 0.30f;
 constexpr float    RPM_EMA_ALPHA_RACING   = 0.50f;
+constexpr uint32_t RACING_COOLANT_INTERVAL_MS  = 5000;
+constexpr uint32_t SHIFT_BLINK_HALF_PERIOD_MS  = 50;  // 10 Hz (50 ms on / 50 ms off)
+
+// Optional Auto-Racing Mode Switching
+constexpr bool     AUTO_RACING_ENABLED      = false;
+constexpr uint16_t AUTO_RACING_ENTER_RPM    = 4200;
+constexpr uint16_t AUTO_RACING_EXIT_RPM     = 2500;
+constexpr uint32_t AUTO_RACING_EXIT_HOLD_MS = 4000;
 
 // Bluetooth SPP ELM327 Reconnect & Timeouts
 constexpr const char* ELM327_DEVICE_NAME     = "OBDII";

@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "NormalScheduler.h"
+#include "RacingScheduler.h"
 #include "VehicleData.h"
 
 #ifdef ARDUINO
@@ -28,7 +29,7 @@ private:
     bool runAtInitSequence();
     std::string sendCommand(const char* cmd, uint32_t timeoutMs, uint32_t postDelayMs = 0);
     void pollNormalCycle();
-    void pollRpm();
+    void pollRacingCycle();
     void applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp);
     void markDisconnected();
 
@@ -36,6 +37,8 @@ private:
 #endif
     VehicleDataStore& store_;
     NormalScheduler normalScheduler_{};
+    RacingScheduler racingScheduler_{};
+    OperatingMode lastPolledMode_ = OperatingMode::MODE_NORMAL;
     bool initialized_ = false;
     bool elmReady_ = false;
     uint32_t lastReconnectAttemptMs_ = 0;

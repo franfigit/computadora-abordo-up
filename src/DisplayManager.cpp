@@ -62,6 +62,7 @@ void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
         tft_.drawString("IAT", 220, 116, 2);
     }
 
+    lastMode_ = OperatingMode::MODE_NORMAL;
     lastSubView_ = subView;
     needsStaticRedraw_ = false;
 }
@@ -110,12 +111,126 @@ void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, boo
 }
 
 void DisplayManager::renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
-                                       const char* text, uint16_t fgColor, uint8_t font) {
-    spriteNumeric_.fillSprite(COLOR_BG);
+                                       const char* text, uint16_t fgColor, uint8_t font,
+                                       uint16_t bgColor) {
+    spriteNumeric_.fillSprite(bgColor);
     spriteNumeric_.setTextDatum(TL_DATUM);
-    spriteNumeric_.setTextColor(fgColor, COLOR_BG);
+    spriteNumeric_.setTextColor(fgColor, bgColor);
     spriteNumeric_.drawString(text, 0, 0, font);
     spriteNumeric_.pushSprite(x, y, 0, 0, w, h);
+}
+
+void DisplayManager::render(const VehicleData& data, uint32_t nowMs) {
+    if (data.current_mode == OperatingMode::MODE_RACING) {
+        renderRacing(data, nowMs);
+    } else {
+        renderNormal(data, nowMs);
+    }
+}
+
+void DisplayManager::drawRacingStaticLayout(const ShiftLightState& shiftState, bool overheat) {
+    tft_.fillScreen(shiftState.bgColorRgb565);
+
+    if (overheat) {
+        tft_.fillRect(0, 0, Config::DISPLAY_WIDTH, 16, COLOR_BAR_MAX);
+        tft_.setTextDatum(MC_DATUM);
+        tft_.setTextColor(COLOR_VALUE, COLOR_BAR_MAX);
+        tft_.drawString("TEMP ALTA!", Config::DISPLAY_WIDTH / 2, 8, 2);
+    }
+
+    // 304x44 RPM bar border via direct SPI; inner 304x42 filled via spriteRpmBar_
+    const uint16_t borderColor =
+        (shiftState.zone == ShiftZone::PREP) ? TFT_BLACK : COLOR_GRID;
+    tft_.drawRect(8, 18, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H + 2, borderColor);
+    tft_.drawFastVLine(188, 66, Config::DISPLAY_HEIGHT - 66, borderColor);
+
+    tft_.setTextDatum(TL_DATUM);
+    tft_.setTextColor(shiftState.fgColorRgb565, shiftState.bgColorRgb565);
+    tft_.drawString("RPM", 10, 140, 2);
+
+    lastMode_ = OperatingMode::MODE_RACING;
+    lastOverheat_ = overheat;
+    needsStaticRedraw_ = false;
+}
+
+void DisplayManager::renderRacingRpmBarSprite(uint16_t rpm, const ShiftLightState& shiftState,
+                                              bool obdConnected) {
+    const uint16_t barBg = shiftState.bgColorRgb565;
+    spriteRpmBar_.fillSprite(barBg);
+
+    if (!obdConnected) {
+        spriteRpmBar_.setTextDatum(MC_DATUM);
+        spriteRpmBar_.setTextColor(COLOR_BAR_HI, barBg);
+        spriteRpmBar_.drawString("OBD: RECONECTANDO...",
+                                 Config::SPRITE_RPM_BAR_W / 2,
+                                 Config::SPRITE_RPM_BAR_H / 2,
+                                 2);
+        spriteRpmBar_.pushSprite(8, 19);
+        return;
+    }
+
+    const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
+    const int32_t maxFillW = Config::SPRITE_RPM_BAR_W - 4;
+    const int32_t fillW = (static_cast<int32_t>(clampedRpm) * maxFillW) / Config::RPM_MAX_SCALE;
+
+    uint16_t barColor = COLOR_BAR_OK;
+    if (shiftState.zone == ShiftZone::PREP) {
+        barColor = TFT_BLACK;
+    } else if (shiftState.zone == ShiftZone::SHIFT_SOLID ||
+               shiftState.zone == ShiftZone::SHIFT_BLINK) {
+        barColor = COLOR_VALUE;
+    }
+
+    if (fillW > 0) {
+        spriteRpmBar_.fillRect(2, 1, fillW, Config::SPRITE_RPM_BAR_H - 2, barColor);
+    }
+
+    spriteRpmBar_.pushSprite(8, 19);
+}
+
+void DisplayManager::renderRacing(const VehicleData& data, uint32_t nowMs) {
+    if (!initialized_) {
+        return;
+    }
+
+    if (lastMode_ != OperatingMode::MODE_RACING) {
+        shiftLight_.reset();
+    }
+
+    if (data.obd_connected) {
+        displayRpm_ = ObdParser::interpolateRpmEma(
+            displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(OperatingMode::MODE_RACING));
+    } else {
+        displayRpm_ = 0.0f;
+    }
+
+    const uint16_t smoothedRpm = static_cast<uint16_t>(std::lround(displayRpm_));
+    const ShiftLightState shiftState =
+        shiftLight_.update(data.obd_connected ? data.rpm_raw : 0, nowMs);
+    const bool overheat =
+        (data.alert_flags & ALERT_OVERHEAT) != 0 ||
+        (data.obd_connected && data.coolant_temp_c >= Config::COOLANT_OVERHEAT_C);
+
+    if (needsStaticRedraw_ || lastMode_ != OperatingMode::MODE_RACING ||
+        shiftState.backgroundChanged || overheat != lastOverheat_) {
+        drawRacingStaticLayout(shiftState, overheat);
+    }
+
+    renderRacingRpmBarSprite(smoothedRpm, shiftState, data.obd_connected);
+
+    char buf[16];
+    if (data.obd_connected) {
+        std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(smoothedRpm));
+    } else {
+        std::snprintf(buf, sizeof(buf), "----");
+    }
+    renderNumericCell(8, 82, 176, 48, buf, shiftState.fgColorRgb565, 6, shiftState.bgColorRgb565);
+
+    spriteNumeric_.fillSprite(shiftState.bgColorRgb565);
+    spriteNumeric_.setTextDatum(MC_DATUM);
+    spriteNumeric_.setTextColor(shiftState.fgColorRgb565, shiftState.bgColorRgb565);
+    spriteNumeric_.drawString(shiftState.label, 60, 24, 4);
+    spriteNumeric_.pushSprite(194, 90, 0, 0, 120, 48);
 }
 
 void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
@@ -123,7 +238,8 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
         return;
     }
 
-    if (needsStaticRedraw_ || data.normal_subview != lastSubView_) {
+    if (needsStaticRedraw_ || lastMode_ != OperatingMode::MODE_NORMAL ||
+        data.normal_subview != lastSubView_) {
         drawNormalStaticLayout(data.normal_subview);
     }
 
