@@ -1,0 +1,123 @@
+#include "DisplayManager.h"
+
+#ifdef ARDUINO
+
+#include <cstdio>
+
+namespace {
+constexpr uint16_t COLOR_BG      = TFT_BLACK;
+constexpr uint16_t COLOR_GRID    = 0x39E7;  // Subtle dark gray divider
+constexpr uint16_t COLOR_LABEL   = 0xBDF7;  // Light gray label
+constexpr uint16_t COLOR_VALUE   = TFT_WHITE;
+constexpr uint16_t COLOR_ACCENT  = TFT_CYAN;
+constexpr uint16_t COLOR_BAR_OK  = TFT_GREEN;
+constexpr uint16_t COLOR_BAR_HI  = TFT_YELLOW;
+constexpr uint16_t COLOR_BAR_MAX = TFT_RED;
+}  // namespace
+
+bool DisplayManager::begin() {
+    tft_.init();
+    tft_.setRotation(Config::DISPLAY_ROTATION);
+    tft_.fillScreen(COLOR_BG);
+
+    spriteRpmBar_.setColorDepth(16);
+    void* rpmPtr = spriteRpmBar_.createSprite(Config::SPRITE_RPM_BAR_W,
+                                              Config::SPRITE_RPM_BAR_H);
+
+    spriteNumeric_.setColorDepth(16);
+    void* numPtr = spriteNumeric_.createSprite(Config::SPRITE_NUMERIC_W,
+                                               Config::SPRITE_NUMERIC_H);
+
+    initialized_ = (rpmPtr != nullptr) && (numPtr != nullptr);
+    needsStaticRedraw_ = true;
+    return initialized_;
+}
+
+void DisplayManager::drawNormalStaticLayout() {
+    tft_.fillScreen(COLOR_BG);
+
+    // Row dividers: Top (0..53), Middle (54..111), Bottom (112..169)
+    tft_.drawFastHLine(0, 54, Config::DISPLAY_WIDTH, COLOR_GRID);
+    tft_.drawFastHLine(0, 112, Config::DISPLAY_WIDTH, COLOR_GRID);
+    tft_.drawFastVLine(160, 54, Config::DISPLAY_HEIGHT - 54, COLOR_GRID);
+
+    tft_.setTextDatum(TL_DATUM);
+    tft_.setTextColor(COLOR_LABEL, COLOR_BG);
+    tft_.drawString("TEMP AGUA", 8, 58, 2);
+    tft_.drawString("BATERIA", 168, 58, 2);
+    tft_.drawString("VELOCIDAD", 8, 116, 2);
+    tft_.drawString("CONSUMO", 168, 116, 2);
+
+    needsStaticRedraw_ = false;
+}
+
+void DisplayManager::renderRpmBarSprite(uint16_t rpm) {
+    spriteRpmBar_.fillSprite(COLOR_BG);
+    spriteRpmBar_.drawRect(0, 0, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H, COLOR_GRID);
+
+    const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
+    const int32_t maxFillW = Config::SPRITE_RPM_BAR_W - 4;
+    const int32_t fillW = (static_cast<int32_t>(clampedRpm) * maxFillW) / Config::RPM_MAX_SCALE;
+
+    uint16_t barColor = COLOR_BAR_OK;
+    if (clampedRpm >= Config::RPM_SHIFT_OPTIMAL) {
+        barColor = COLOR_BAR_MAX;
+    } else if (clampedRpm >= Config::RPM_PRE_ALERT) {
+        barColor = COLOR_BAR_HI;
+    }
+
+    if (fillW > 0) {
+        spriteRpmBar_.fillRect(2, 2, fillW, Config::SPRITE_RPM_BAR_H - 4, barColor);
+    }
+
+    char buf[24];
+    std::snprintf(buf, sizeof(buf), "RPM %u", static_cast<unsigned>(rpm));
+    spriteRpmBar_.setTextDatum(MC_DATUM);
+    spriteRpmBar_.setTextColor(COLOR_VALUE);
+    spriteRpmBar_.drawString(buf, Config::SPRITE_RPM_BAR_W / 2, Config::SPRITE_RPM_BAR_H / 2, 4);
+
+    spriteRpmBar_.pushSprite(8, 6);
+}
+
+void DisplayManager::renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
+                                       const char* text, uint16_t fgColor) {
+    spriteNumeric_.fillSprite(COLOR_BG);
+    spriteNumeric_.setTextDatum(TL_DATUM);
+    spriteNumeric_.setTextColor(fgColor, COLOR_BG);
+    spriteNumeric_.drawString(text, 0, 0, 4);
+    spriteNumeric_.pushSprite(x, y, 0, 0, w, h);
+}
+
+void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
+    if (!initialized_) {
+        return;
+    }
+
+    if (needsStaticRedraw_) {
+        drawNormalStaticLayout();
+    }
+
+    renderRpmBarSprite(data.rpm_raw);
+
+    char buf[24];
+    if (data.obd_connected) {
+        std::snprintf(buf, sizeof(buf), "%d C", static_cast<int>(data.coolant_temp_c));
+        renderNumericCell(8, 76, 148, 32, buf, COLOR_VALUE);
+
+        std::snprintf(buf, sizeof(buf), "%.1f V", static_cast<double>(data.battery_v));
+        renderNumericCell(168, 76, 148, 32, buf, COLOR_ACCENT);
+
+        std::snprintf(buf, sizeof(buf), "%u km/h", static_cast<unsigned>(data.speed_kmh));
+        renderNumericCell(8, 134, 148, 32, buf, COLOR_VALUE);
+
+        std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(data.fuel_kml));
+        renderNumericCell(168, 134, 148, 32, buf, COLOR_VALUE);
+    } else {
+        renderNumericCell(8, 76, 148, 32, "-- C", COLOR_VALUE);
+        renderNumericCell(168, 76, 148, 32, "--.- V", COLOR_ACCENT);
+        renderNumericCell(8, 134, 148, 32, "-- km/h", COLOR_VALUE);
+        renderNumericCell(168, 134, 148, 32, "--.- km/L", COLOR_VALUE);
+    }
+}
+
+#endif  // ARDUINO
