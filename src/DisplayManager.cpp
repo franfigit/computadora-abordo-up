@@ -37,21 +37,32 @@ bool DisplayManager::begin() {
     return initialized_;
 }
 
-void DisplayManager::drawNormalStaticLayout() {
+void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
     tft_.fillScreen(COLOR_BG);
 
     // Row dividers: Top (0..53), Middle (54..111), Bottom (112..169)
     tft_.drawFastHLine(0, 54, Config::DISPLAY_WIDTH, COLOR_GRID);
     tft_.drawFastHLine(0, 112, Config::DISPLAY_WIDTH, COLOR_GRID);
-    tft_.drawFastVLine(160, 54, Config::DISPLAY_HEIGHT - 54, COLOR_GRID);
+    tft_.drawFastVLine(160, 54, 58, COLOR_GRID);
 
     tft_.setTextDatum(TL_DATUM);
     tft_.setTextColor(COLOR_LABEL, COLOR_BG);
     tft_.drawString("TEMP AGUA", 8, 58, 2);
     tft_.drawString("BATERIA", 168, 58, 2);
-    tft_.drawString("VELOCIDAD", 8, 116, 2);
-    tft_.drawString("CONSUMO", 168, 116, 2);
 
+    if (subView == NormalSubView::VIEW_TRIP) {
+        tft_.drawFastVLine(160, 112, Config::DISPLAY_HEIGHT - 112, COLOR_GRID);
+        tft_.drawString("VELOCIDAD", 8, 116, 2);
+        tft_.drawString("CONSUMO", 168, 116, 2);
+    } else {
+        tft_.drawFastVLine(106, 112, Config::DISPLAY_HEIGHT - 112, COLOR_GRID);
+        tft_.drawFastVLine(213, 112, Config::DISPLAY_HEIGHT - 112, COLOR_GRID);
+        tft_.drawString("CONSUMO", 8, 116, 2);
+        tft_.drawString("MAP", 114, 116, 2);
+        tft_.drawString("IAT", 220, 116, 2);
+    }
+
+    lastSubView_ = subView;
     needsStaticRedraw_ = false;
 }
 
@@ -99,11 +110,11 @@ void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, boo
 }
 
 void DisplayManager::renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
-                                       const char* text, uint16_t fgColor) {
+                                       const char* text, uint16_t fgColor, uint8_t font) {
     spriteNumeric_.fillSprite(COLOR_BG);
     spriteNumeric_.setTextDatum(TL_DATUM);
     spriteNumeric_.setTextColor(fgColor, COLOR_BG);
-    spriteNumeric_.drawString(text, 0, 0, 4);
+    spriteNumeric_.drawString(text, 0, 0, font);
     spriteNumeric_.pushSprite(x, y, 0, 0, w, h);
 }
 
@@ -112,8 +123,8 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
         return;
     }
 
-    if (needsStaticRedraw_) {
-        drawNormalStaticLayout();
+    if (needsStaticRedraw_ || data.normal_subview != lastSubView_) {
+        drawNormalStaticLayout(data.normal_subview);
     }
 
     if (data.obd_connected) {
@@ -142,21 +153,38 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
         std::snprintf(buf, sizeof(buf), "%.1f V", static_cast<double>(data.battery_v));
         renderNumericCell(168, 76, 148, 32, buf, COLOR_ACCENT);
 
-        std::snprintf(buf, sizeof(buf), "%u km/h", static_cast<unsigned>(data.speed_kmh));
-        renderNumericCell(8, 134, 148, 32, buf, COLOR_VALUE);
+        if (data.normal_subview == NormalSubView::VIEW_TRIP) {
+            std::snprintf(buf, sizeof(buf), "%u km/h", static_cast<unsigned>(data.speed_kmh));
+            renderNumericCell(8, 134, 148, 32, buf, COLOR_VALUE);
 
-        if (data.speed_kmh < SpeedDensity::STOPPED_SPEED_KMH ||
-            data.fuel_lh <= SpeedDensity::MIN_FUEL_LH_FOR_KML) {
-            std::snprintf(buf, sizeof(buf), "%.1f L/h", static_cast<double>(data.fuel_lh));
+            if (data.speed_kmh < SpeedDensity::STOPPED_SPEED_KMH ||
+                data.fuel_lh <= SpeedDensity::MIN_FUEL_LH_FOR_KML) {
+                std::snprintf(buf, sizeof(buf), "%.1f L/h", static_cast<double>(data.fuel_lh));
+            } else {
+                std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(data.fuel_kml));
+            }
+            renderNumericCell(168, 134, 148, 32, buf, COLOR_VALUE);
         } else {
-            std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(data.fuel_kml));
+            std::snprintf(buf, sizeof(buf), "%.1f L/h", static_cast<double>(data.fuel_lh));
+            renderNumericCell(8, 138, 94, 28, buf, COLOR_VALUE, 2);
+
+            std::snprintf(buf, sizeof(buf), "%u kPa", static_cast<unsigned>(data.map_kpa));
+            renderNumericCell(114, 138, 94, 28, buf, COLOR_ACCENT, 2);
+
+            std::snprintf(buf, sizeof(buf), "%d C", static_cast<int>(data.iat_temp_c));
+            renderNumericCell(220, 138, 94, 28, buf, COLOR_VALUE, 2);
         }
-        renderNumericCell(168, 134, 148, 32, buf, COLOR_VALUE);
     } else {
         renderNumericCell(8, 76, 148, 32, "-- C", COLOR_VALUE);
         renderNumericCell(168, 76, 148, 32, "--.- V", COLOR_ACCENT);
-        renderNumericCell(8, 134, 148, 32, "-- km/h", COLOR_VALUE);
-        renderNumericCell(168, 134, 148, 32, "--.- km/L", COLOR_VALUE);
+        if (data.normal_subview == NormalSubView::VIEW_TRIP) {
+            renderNumericCell(8, 134, 148, 32, "-- km/h", COLOR_VALUE);
+            renderNumericCell(168, 134, 148, 32, "--.- km/L", COLOR_VALUE);
+        } else {
+            renderNumericCell(8, 138, 94, 28, "--.- L/h", COLOR_VALUE, 2);
+            renderNumericCell(114, 138, 94, 28, "--- kPa", COLOR_ACCENT, 2);
+            renderNumericCell(220, 138, 94, 28, "-- C", COLOR_VALUE, 2);
+        }
     }
 }
 

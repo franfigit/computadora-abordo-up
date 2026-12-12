@@ -59,4 +59,17 @@ constexpr const char* ELM327_PIN             = "1234";
 constexpr uint32_t    BT_RECONNECT_INTERVAL_MS = 2500;
 constexpr uint32_t    ELM_RESPONSE_TIMEOUT_MS  = 1000;
 
+// Single-Button Gesture Timings (GPIO 27, INPUT_PULLUP)
+constexpr uint32_t BTN_DEBOUNCE_MS          = 50;
+constexpr uint32_t BTN_SHORT_PRESS_MAX_MS   = 400;
+constexpr uint32_t BTN_DOUBLE_TAP_WINDOW_MS = 350;
+constexpr uint32_t BTN_LONG_PRESS_MS        = 900;
+
+// Backlight LEDC PWM (GPIO 15, 5 kHz, 8-bit)
+constexpr uint8_t  PWM_BLK_CHANNEL  = 0;
+constexpr uint32_t PWM_BLK_FREQ_HZ  = 5000;
+constexpr uint8_t  PWM_BLK_RES_BITS = 8;
+constexpr uint8_t  PWM_DUTY_DAY     = 255;  // 100%
+constexpr uint8_t  PWM_DUTY_NIGHT   = 64;   // ~25%
+
 }  // namespace Config
