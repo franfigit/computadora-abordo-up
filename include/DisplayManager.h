@@ -34,10 +34,10 @@ public:
 
 private:
 #ifdef ARDUINO
-    void drawNormalStaticLayout();
+    void drawNormalStaticLayout(NormalSubView subView);
     void renderRpmBarSprite(uint16_t rpm, const char* gearLabel, bool obdConnected);
     void renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
-                           const char* text, uint16_t fgColor);
+                           const char* text, uint16_t fgColor, uint8_t font = 4);
 
     TFT_eSPI tft_{};
     TFT_eSprite spriteRpmBar_{&tft_};
@@ -46,5 +46,6 @@ private:
     GearEstimator gearEstimator_{};
     bool initialized_ = false;
     bool needsStaticRedraw_ = true;
+    NormalSubView lastSubView_ = NormalSubView::VIEW_TRIP;
     float displayRpm_ = 0.0f;
 };

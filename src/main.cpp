@@ -3,8 +3,10 @@
 #include <freertos/task.h>
 
 #include "BtObdManager.h"
+#include "ButtonManager.h"
 #include "Config.h"
 #include "DisplayManager.h"
+#include "PowerManager.h"
 #include "VehicleData.h"
 
 namespace {
@@ -12,6 +14,8 @@ namespace {
 VehicleDataStore gVehicleStore;
 DisplayManager gDisplay;
 BtObdManager gBtObd(gVehicleStore);
+ButtonManager gButton;
+PowerManager gPower;
 
 void BT_OBD_Task(void* /*pvParameters*/) {
     gBtObd.begin();
@@ -26,8 +30,20 @@ void UI_Render_Task(void* /*pvParameters*/) {
     const TickType_t framePeriod = pdMS_TO_TICKS(Config::UI_FRAME_PERIOD_MS);
 
     for (;;) {
+        const uint32_t nowMs = millis();
+        const ButtonGesture gesture = gButton.poll(nowMs);
+        if (gesture != ButtonGesture::NONE) {
+            bool redraw = false;
+            gVehicleStore.update([&](VehicleData& d) {
+                redraw = ButtonManager::applyGesture(gesture, d, gPower);
+            });
+            if (redraw) {
+                gDisplay.invalidateStaticLayout();
+            }
+        }
+
         const VehicleData snap = gVehicleStore.snapshot();
-        gDisplay.renderNormal(snap, millis());
+        gDisplay.renderNormal(snap, nowMs);
         vTaskDelayUntil(&lastWakeTime, framePeriod);
     }
 }
@@ -37,9 +53,8 @@ void UI_Render_Task(void* /*pvParameters*/) {
 void setup() {
     Serial.begin(115200);
 
-    pinMode(Config::PIN_BTN, INPUT_PULLUP);
-    pinMode(Config::PIN_TFT_BLK, OUTPUT);
-    digitalWrite(Config::PIN_TFT_BLK, HIGH);
+    gButton.begin();
+    gPower.begin();
 
     if (!gDisplay.begin()) {
         Serial.println("[DisplayManager] ERROR: Failed to allocate partial SRAM sprites");
