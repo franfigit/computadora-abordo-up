@@ -67,25 +67,47 @@ void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
     needsStaticRedraw_ = false;
 }
 
-void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, bool obdConnected) {
-    spriteRpmBar_.fillSprite(COLOR_BG);
-    spriteRpmBar_.drawRect(0, 0, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H, COLOR_GRID);
+uint16_t DisplayManager::updateSmoothedRpm(const VehicleData& data, OperatingMode mode) {
+    if (data.obd_connected) {
+        displayRpm_ = ObdParser::interpolateRpmEma(
+            displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(mode));
+    } else {
+        displayRpm_ = 0.0f;
+    }
+    return static_cast<uint16_t>(std::lround(displayRpm_));
+}
+
+bool DisplayManager::drawRpmBarBase(uint16_t rpm, uint16_t bgColor, uint16_t barColor,
+                                    int32_t fillY, int32_t fillH, int32_t pushY,
+                                    bool obdConnected, bool drawBorder) {
+    spriteRpmBar_.fillSprite(bgColor);
+    if (drawBorder) {
+        spriteRpmBar_.drawRect(0, 0, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H, COLOR_GRID);
+    }
 
     if (!obdConnected) {
         spriteRpmBar_.setTextDatum(MC_DATUM);
-        spriteRpmBar_.setTextColor(COLOR_BAR_HI);
+        spriteRpmBar_.setTextColor(COLOR_BAR_HI, bgColor);
         spriteRpmBar_.drawString("OBD: RECONECTANDO...",
                                  Config::SPRITE_RPM_BAR_W / 2,
                                  Config::SPRITE_RPM_BAR_H / 2,
                                  2);
-        spriteRpmBar_.pushSprite(8, 6);
-        return;
+        spriteRpmBar_.pushSprite(8, pushY);
+        return false;
     }
 
     const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
     const int32_t maxFillW = Config::SPRITE_RPM_BAR_W - 4;
     const int32_t fillW = (static_cast<int32_t>(clampedRpm) * maxFillW) / Config::RPM_MAX_SCALE;
 
+    if (fillW > 0) {
+        spriteRpmBar_.fillRect(2, fillY, fillW, fillH, barColor);
+    }
+    return true;
+}
+
+void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, bool obdConnected) {
+    const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
     uint16_t barColor = COLOR_BAR_OK;
     if (clampedRpm >= Config::RPM_SHIFT_OPTIMAL) {
         barColor = COLOR_BAR_MAX;
@@ -93,8 +115,9 @@ void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, boo
         barColor = COLOR_BAR_HI;
     }
 
-    if (fillW > 0) {
-        spriteRpmBar_.fillRect(2, 2, fillW, Config::SPRITE_RPM_BAR_H - 4, barColor);
+    if (!drawRpmBarBase(clampedRpm, COLOR_BG, barColor, 2, Config::SPRITE_RPM_BAR_H - 4,
+                        6, obdConnected, true)) {
+        return;
     }
 
     char buf[24];
@@ -155,24 +178,6 @@ void DisplayManager::drawRacingStaticLayout(const ShiftLightState& shiftState, b
 
 void DisplayManager::renderRacingRpmBarSprite(uint16_t rpm, const ShiftLightState& shiftState,
                                               bool obdConnected) {
-    const uint16_t barBg = shiftState.bgColorRgb565;
-    spriteRpmBar_.fillSprite(barBg);
-
-    if (!obdConnected) {
-        spriteRpmBar_.setTextDatum(MC_DATUM);
-        spriteRpmBar_.setTextColor(COLOR_BAR_HI, barBg);
-        spriteRpmBar_.drawString("OBD: RECONECTANDO...",
-                                 Config::SPRITE_RPM_BAR_W / 2,
-                                 Config::SPRITE_RPM_BAR_H / 2,
-                                 2);
-        spriteRpmBar_.pushSprite(8, 19);
-        return;
-    }
-
-    const uint16_t clampedRpm = (rpm > Config::RPM_MAX_SCALE) ? Config::RPM_MAX_SCALE : rpm;
-    const int32_t maxFillW = Config::SPRITE_RPM_BAR_W - 4;
-    const int32_t fillW = (static_cast<int32_t>(clampedRpm) * maxFillW) / Config::RPM_MAX_SCALE;
-
     uint16_t barColor = COLOR_BAR_OK;
     if (shiftState.zone == ShiftZone::PREP) {
         barColor = TFT_BLACK;
@@ -181,11 +186,10 @@ void DisplayManager::renderRacingRpmBarSprite(uint16_t rpm, const ShiftLightStat
         barColor = COLOR_VALUE;
     }
 
-    if (fillW > 0) {
-        spriteRpmBar_.fillRect(2, 1, fillW, Config::SPRITE_RPM_BAR_H - 2, barColor);
+    if (drawRpmBarBase(rpm, shiftState.bgColorRgb565, barColor, 1,
+                       Config::SPRITE_RPM_BAR_H - 2, 19, obdConnected, false)) {
+        spriteRpmBar_.pushSprite(8, 19);
     }
-
-    spriteRpmBar_.pushSprite(8, 19);
 }
 
 void DisplayManager::renderRacing(const VehicleData& data, uint32_t nowMs) {
@@ -197,14 +201,7 @@ void DisplayManager::renderRacing(const VehicleData& data, uint32_t nowMs) {
         shiftLight_.reset();
     }
 
-    if (data.obd_connected) {
-        displayRpm_ = ObdParser::interpolateRpmEma(
-            displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(OperatingMode::MODE_RACING));
-    } else {
-        displayRpm_ = 0.0f;
-    }
-
-    const uint16_t smoothedRpm = static_cast<uint16_t>(std::lround(displayRpm_));
+    const uint16_t smoothedRpm = updateSmoothedRpm(data, OperatingMode::MODE_RACING);
     const ShiftLightState shiftState =
         shiftLight_.update(data.obd_connected ? data.rpm_raw : 0, nowMs);
     const bool overheat =
@@ -243,15 +240,10 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
         drawNormalStaticLayout(data.normal_subview);
     }
 
-    if (data.obd_connected) {
-        displayRpm_ = ObdParser::interpolateRpmEma(
-            displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(data.current_mode));
-    } else {
-        displayRpm_ = 0.0f;
+    const uint16_t smoothedRpm = updateSmoothedRpm(data, OperatingMode::MODE_NORMAL);
+    if (!data.obd_connected) {
         gearEstimator_.reset();
     }
-
-    const uint16_t smoothedRpm = static_cast<uint16_t>(std::lround(displayRpm_));
     const char gear = data.obd_connected
                           ? gearEstimator_.update(data.rpm_raw, data.speed_kmh, nowMs)
                           : '-';
@@ -302,10 +294,6 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
             renderNumericCell(220, 138, 94, 28, "-- C", COLOR_VALUE, 2);
         }
     }
-}
-
-void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
-    renderNormal(data, millis());
 }
 
 #endif  // ARDUINO

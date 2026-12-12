@@ -75,6 +75,24 @@ ParseStatus parseSingleBytePid(std::string_view raw, std::string_view header, ui
     return ParseStatus::OK;
 }
 
+TempParseResult parseOffset40TempPid(std::string_view raw, std::string_view header) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, header, a);
+    if (status != ParseStatus::OK) {
+        return TempParseResult{status, 0};
+    }
+    return TempParseResult{ParseStatus::OK, static_cast<int16_t>(static_cast<int16_t>(a) - 40)};
+}
+
+UintParseResult parseSingleByteUintPid(std::string_view raw, std::string_view header) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, header, a);
+    if (status != ParseStatus::OK) {
+        return UintParseResult{status, 0};
+    }
+    return UintParseResult{ParseStatus::OK, static_cast<uint16_t>(a)};
+}
+
 }  // namespace
 
 RpmParseResult parseRpmResponse(std::string_view raw) {
@@ -105,39 +123,19 @@ RpmParseResult parseRpmResponse(std::string_view raw) {
 }
 
 TempParseResult parseCoolantResponse(std::string_view raw) {
-    uint8_t a = 0;
-    const ParseStatus status = parseSingleBytePid(raw, "4105", a);
-    if (status != ParseStatus::OK) {
-        return TempParseResult{status, 0};
-    }
-    return TempParseResult{ParseStatus::OK, static_cast<int16_t>(static_cast<int16_t>(a) - 40)};
+    return parseOffset40TempPid(raw, "4105");
 }
 
 UintParseResult parseSpeedResponse(std::string_view raw) {
-    uint8_t a = 0;
-    const ParseStatus status = parseSingleBytePid(raw, "410D", a);
-    if (status != ParseStatus::OK) {
-        return UintParseResult{status, 0};
-    }
-    return UintParseResult{ParseStatus::OK, static_cast<uint16_t>(a)};
+    return parseSingleByteUintPid(raw, "410D");
 }
 
 UintParseResult parseMapResponse(std::string_view raw) {
-    uint8_t a = 0;
-    const ParseStatus status = parseSingleBytePid(raw, "410B", a);
-    if (status != ParseStatus::OK) {
-        return UintParseResult{status, 0};
-    }
-    return UintParseResult{ParseStatus::OK, static_cast<uint16_t>(a)};
+    return parseSingleByteUintPid(raw, "410B");
 }
 
 TempParseResult parseIatResponse(std::string_view raw) {
-    uint8_t a = 0;
-    const ParseStatus status = parseSingleBytePid(raw, "410F", a);
-    if (status != ParseStatus::OK) {
-        return TempParseResult{status, 0};
-    }
-    return TempParseResult{ParseStatus::OK, static_cast<int16_t>(static_cast<int16_t>(a) - 40)};
+    return parseOffset40TempPid(raw, "410F");
 }
 
 VoltageParseResult parseBatteryVoltageResponse(std::string_view raw) {

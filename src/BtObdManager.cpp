@@ -107,7 +107,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
     };
 
     switch (query.kind) {
-        case NormalQueryKind::RPM: {
+        case ObdQueryKind::RPM: {
             const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed, nowMs, &recomputeFuel](VehicleData& d) {
@@ -116,7 +116,8 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
                     d.rpm_timestamp_ms = nowMs;
                     recomputeFuel(d);
                 });
-            } else if (parsed.status == ObdParser::ParseStatus::UNABLE_TO_CONNECT) {
+            } else if (parsed.status == ObdParser::ParseStatus::UNABLE_TO_CONNECT ||
+                       parsed.status == ObdParser::ParseStatus::NO_DATA) {
                 store_.update([&recomputeFuel](VehicleData& d) {
                     d.rpm_raw = 0;
                     recomputeFuel(d);
@@ -124,7 +125,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
             }
             break;
         }
-        case NormalQueryKind::COOLANT: {
+        case ObdQueryKind::COOLANT: {
             const ObdParser::TempParseResult parsed = ObdParser::parseCoolantResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed](VehicleData& d) {
@@ -134,7 +135,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
             }
             break;
         }
-        case NormalQueryKind::SPEED: {
+        case ObdQueryKind::SPEED: {
             const ObdParser::UintParseResult parsed = ObdParser::parseSpeedResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed, &recomputeFuel](VehicleData& d) {
@@ -144,14 +145,14 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
             }
             break;
         }
-        case NormalQueryKind::BATTERY: {
+        case ObdQueryKind::BATTERY: {
             const ObdParser::VoltageParseResult parsed = ObdParser::parseBatteryVoltageResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed](VehicleData& d) { d.battery_v = parsed.voltage_v; });
             }
             break;
         }
-        case NormalQueryKind::MAP: {
+        case ObdQueryKind::MAP: {
             const ObdParser::UintParseResult parsed = ObdParser::parseMapResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed, &recomputeFuel](VehicleData& d) {
@@ -161,7 +162,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
             }
             break;
         }
-        case NormalQueryKind::IAT: {
+        case ObdQueryKind::IAT: {
             const ObdParser::TempParseResult parsed = ObdParser::parseIatResponse(resp);
             if (parsed.ok()) {
                 store_.update([&parsed, &recomputeFuel](VehicleData& d) {
@@ -183,7 +184,7 @@ void BtObdManager::pollNormalCycle() {
 void BtObdManager::pollRacingCycle() {
     const ScheduledQuery query = racingScheduler_.nextQuery(millis());
     const std::string resp = sendCommand(query.command, Config::ELM_RESPONSE_TIMEOUT_MS);
-    if (query.kind == NormalQueryKind::RPM) {
+    if (query.kind == ObdQueryKind::RPM) {
         const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
         racingScheduler_.recordRpmSample(parsed.rpm_rounded, parsed.ok(), millis());
     }

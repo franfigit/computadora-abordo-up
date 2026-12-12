@@ -22,7 +22,7 @@ static void test_racing_scheduler_injects_atrv_after_5s_zero_rpm() {
 
     // At 7001 ms (> 5000 ms of 0 RPM): injects ATRV
     const ScheduledQuery q1 = scheduler.nextQuery(7001);
-    assert(q1.kind == NormalQueryKind::BATTERY);
+    assert(q1.kind == ObdQueryKind::BATTERY);
     assert(std::strcmp(q1.command, "ATRV\r") == 0);
 
     // Immediately after at 7100 ms: back to 010C1
@@ -32,7 +32,7 @@ static void test_racing_scheduler_injects_atrv_after_5s_zero_rpm() {
     assert(std::strcmp(scheduler.nextQuery(11001).command, "01051\r") == 0);  // coolant at 11001 (6000 + 5000)
     assert(std::strcmp(scheduler.nextQuery(12000).command, "010C1\r") == 0);
     const ScheduledQuery q2 = scheduler.nextQuery(12001);
-    assert(q2.kind == NormalQueryKind::BATTERY);
+    assert(q2.kind == ObdQueryKind::BATTERY);
     assert(std::strcmp(q2.command, "ATRV\r") == 0);
 
     std::printf("test_racing_scheduler_injects_atrv_after_5s_zero_rpm: PASS\n");
@@ -57,7 +57,7 @@ static void test_racing_scheduler_no_data_and_rpm_resume_resets_timer() {
     assert(std::strcmp(scheduler.nextQuery(10000).command, "01051\r") == 0);
     assert(std::strcmp(scheduler.nextQuery(12000).command, "010C1\r") == 0);
     const ScheduledQuery q = scheduler.nextQuery(12001);
-    assert(q.kind == NormalQueryKind::BATTERY);
+    assert(q.kind == ObdQueryKind::BATTERY);
     assert(std::strcmp(q.command, "ATRV\r") == 0);
 
     std::printf("test_racing_scheduler_no_data_and_rpm_resume_resets_timer: PASS\n");
