@@ -27,7 +27,7 @@ void UI_Render_Task(void* /*pvParameters*/) {
 
     for (;;) {
         const VehicleData snap = gVehicleStore.snapshot();
-        gDisplay.renderNormalPlaceholder(snap);
+        gDisplay.renderNormal(snap, millis());
         vTaskDelayUntil(&lastWakeTime, framePeriod);
     }
 }

@@ -24,6 +24,27 @@ struct RpmParseResult {
     bool ok() const { return status == ParseStatus::OK; }
 };
 
+struct TempParseResult {
+    ParseStatus status = ParseStatus::MALFORMED;
+    int16_t temp_c = 0;
+
+    bool ok() const { return status == ParseStatus::OK; }
+};
+
+struct UintParseResult {
+    ParseStatus status = ParseStatus::MALFORMED;
+    uint16_t value = 0;
+
+    bool ok() const { return status == ParseStatus::OK; }
+};
+
+struct VoltageParseResult {
+    ParseStatus status = ParseStatus::MALFORMED;
+    float voltage_v = 0.0f;
+
+    bool ok() const { return status == ParseStatus::OK; }
+};
+
 struct AtCommandStep {
     const char* command;
     uint32_t post_delay_ms;
@@ -31,6 +52,11 @@ struct AtCommandStep {
 };
 
 RpmParseResult parseRpmResponse(std::string_view raw);
+TempParseResult parseCoolantResponse(std::string_view raw);
+UintParseResult parseSpeedResponse(std::string_view raw);
+UintParseResult parseMapResponse(std::string_view raw);
+TempParseResult parseIatResponse(std::string_view raw);
+VoltageParseResult parseBatteryVoltageResponse(std::string_view raw);
 
 const std::array<AtCommandStep, 5>& atInitSequence();
 bool isAtInitResponseAccepted(const AtCommandStep& step, std::string_view raw);

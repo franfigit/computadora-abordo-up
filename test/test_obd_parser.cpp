@@ -94,6 +94,58 @@ void test_rpm_ema_interpolation() {
     assert(std::fabs(decel - 2400.0f) < 0.01f);
 }
 
+void test_parse_coolant_response() {
+    // 0x81 = 129 -> 129 - 40 = 89 C
+    const ObdParser::TempParseResult warm = ObdParser::parseCoolantResponse("410581\r\n>");
+    assert(warm.ok());
+    assert(warm.temp_c == 89);
+
+    // Space-tolerant: 0x23 = 35 -> 35 - 40 = -5 C
+    const ObdParser::TempParseResult cold = ObdParser::parseCoolantResponse(" 41 05 23 \r\n>");
+    assert(cold.ok());
+    assert(cold.temp_c == -5);
+
+    assert(ObdParser::parseCoolantResponse("NO DATA\r>").status == ObdParser::ParseStatus::NO_DATA);
+    assert(ObdParser::parseCoolantResponse("4105").status == ObdParser::ParseStatus::MALFORMED);
+}
+
+void test_parse_speed_map_iat_and_atrv() {
+    // Speed 010D: 0x4E = 78 km/h
+    const ObdParser::UintParseResult speed = ObdParser::parseSpeedResponse("41 0D 4E\r>");
+    assert(speed.ok());
+    assert(speed.value == 78);
+    assert(ObdParser::parseSpeedResponse("410D00\r>").value == 0);
+    assert(ObdParser::parseSpeedResponse("410DZZ\r>").status == ObdParser::ParseStatus::MALFORMED);
+
+    // MAP 010B: 0x2D = 45 kPa
+    const ObdParser::UintParseResult map = ObdParser::parseMapResponse("410B2D\r\n>");
+    assert(map.ok());
+    assert(map.value == 45);
+    assert(ObdParser::parseMapResponse("?\r>").status == ObdParser::ParseStatus::QUESTION_MARK);
+
+    // IAT 010F: 0x44 = 68 -> 68 - 40 = 28 C
+    const ObdParser::TempParseResult iat = ObdParser::parseIatResponse("SEARCHING...\r\n41 0F 44\r>");
+    assert(iat.ok());
+    assert(iat.temp_c == 28);
+
+    // ATRV battery voltage: 14.1V, 12.6 V, echo prefix ATRV\r13.8V\r>
+    const ObdParser::VoltageParseResult v1 = ObdParser::parseBatteryVoltageResponse("14.1V\r\n>");
+    assert(v1.ok());
+    assert(std::fabs(v1.voltage_v - 14.1f) < 0.01f);
+
+    const ObdParser::VoltageParseResult v2 = ObdParser::parseBatteryVoltageResponse("ATRV\r12.6 V\r>");
+    assert(v2.ok());
+    assert(std::fabs(v2.voltage_v - 12.6f) < 0.01f);
+
+    const ObdParser::VoltageParseResult v3 = ObdParser::parseBatteryVoltageResponse("13.8\r>");
+    assert(v3.ok());
+    assert(std::fabs(v3.voltage_v - 13.8f) < 0.01f);
+
+    assert(ObdParser::parseBatteryVoltageResponse("NO DATA\r>").status == ObdParser::ParseStatus::NO_DATA);
+    assert(ObdParser::parseBatteryVoltageResponse("?\r>").status == ObdParser::ParseStatus::QUESTION_MARK);
+    assert(ObdParser::parseBatteryVoltageResponse("ABC\r>").status == ObdParser::ParseStatus::MALFORMED);
+}
+
 }  // namespace
 
 int main() {
@@ -105,5 +157,9 @@ int main() {
     std::cout << "test_at_init_sequence_and_clone_tolerance: PASS\n";
     test_rpm_ema_interpolation();
     std::cout << "test_rpm_ema_interpolation: PASS\n";
+    test_parse_coolant_response();
+    std::cout << "test_parse_coolant_response: PASS\n";
+    test_parse_speed_map_iat_and_atrv();
+    std::cout << "test_parse_speed_map_iat_and_atrv: PASS\n";
     return 0;
 }

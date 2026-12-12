@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "ObdParser.h"
+#include "SpeedDensity.h"
 
 BtObdManager::BtObdManager(VehicleDataStore& store) : store_(store) {}
 
@@ -25,9 +26,13 @@ void BtObdManager::begin() {
 
 void BtObdManager::markDisconnected() {
     elmReady_ = false;
+    normalScheduler_.reset();
     store_.update([](VehicleData& d) {
         d.obd_connected = false;
         d.rpm_raw = 0;
+        d.speed_kmh = 0;
+        d.fuel_kml = 0.0f;
+        d.fuel_lh = 0.0f;
     });
 }
 
@@ -84,24 +89,102 @@ bool BtObdManager::connectAndInit() {
         return false;
     }
     elmReady_ = true;
+    normalScheduler_.reset();
     store_.update([](VehicleData& d) { d.obd_connected = true; });
     return true;
 }
 
+void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp) {
+    const uint32_t nowMs = millis();
+
+    auto recomputeFuel = [](VehicleData& d) {
+        const SpeedDensity::FuelResult fuel =
+            SpeedDensity::compute(d.rpm_raw, d.map_kpa, d.iat_temp_c, d.speed_kmh);
+        d.fuel_lh = fuel.fuel_lh;
+        d.fuel_kml = fuel.fuel_kml;
+    };
+
+    switch (query.kind) {
+        case NormalQueryKind::RPM: {
+            const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed, nowMs, &recomputeFuel](VehicleData& d) {
+                    d.obd_connected = true;
+                    d.rpm_raw = parsed.rpm_rounded;
+                    d.rpm_timestamp_ms = nowMs;
+                    recomputeFuel(d);
+                });
+            } else if (parsed.status == ObdParser::ParseStatus::UNABLE_TO_CONNECT) {
+                store_.update([&recomputeFuel](VehicleData& d) {
+                    d.rpm_raw = 0;
+                    recomputeFuel(d);
+                });
+            }
+            break;
+        }
+        case NormalQueryKind::COOLANT: {
+            const ObdParser::TempParseResult parsed = ObdParser::parseCoolantResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed](VehicleData& d) {
+                    d.coolant_temp_c = parsed.temp_c;
+                    if (d.coolant_temp_c >= Config::COOLANT_OVERHEAT_C) {
+                        d.alert_flags |= ALERT_OVERHEAT;
+                    } else {
+                        d.alert_flags &= static_cast<uint8_t>(~ALERT_OVERHEAT);
+                    }
+                });
+            }
+            break;
+        }
+        case NormalQueryKind::SPEED: {
+            const ObdParser::UintParseResult parsed = ObdParser::parseSpeedResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed, &recomputeFuel](VehicleData& d) {
+                    d.speed_kmh = parsed.value;
+                    recomputeFuel(d);
+                });
+            }
+            break;
+        }
+        case NormalQueryKind::BATTERY: {
+            const ObdParser::VoltageParseResult parsed = ObdParser::parseBatteryVoltageResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed](VehicleData& d) { d.battery_v = parsed.voltage_v; });
+            }
+            break;
+        }
+        case NormalQueryKind::MAP: {
+            const ObdParser::UintParseResult parsed = ObdParser::parseMapResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed, &recomputeFuel](VehicleData& d) {
+                    d.map_kpa = parsed.value;
+                    recomputeFuel(d);
+                });
+            }
+            break;
+        }
+        case NormalQueryKind::IAT: {
+            const ObdParser::TempParseResult parsed = ObdParser::parseIatResponse(resp);
+            if (parsed.ok()) {
+                store_.update([&parsed, &recomputeFuel](VehicleData& d) {
+                    d.iat_temp_c = parsed.temp_c;
+                    recomputeFuel(d);
+                });
+            }
+            break;
+        }
+    }
+}
+
+void BtObdManager::pollNormalCycle() {
+    const ScheduledQuery query = normalScheduler_.nextQuery();
+    const std::string resp = sendCommand(query.command, Config::ELM_RESPONSE_TIMEOUT_MS);
+    applyTelemetryQuery(query, resp);
+}
+
 void BtObdManager::pollRpm() {
     const std::string resp = sendCommand("010C1\r", Config::ELM_RESPONSE_TIMEOUT_MS);
-    const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
-
-    if (parsed.ok()) {
-        const uint32_t nowMs = millis();
-        store_.update([&parsed, nowMs](VehicleData& d) {
-            d.obd_connected = true;
-            d.rpm_raw = parsed.rpm_rounded;
-            d.rpm_timestamp_ms = nowMs;
-        });
-    } else if (parsed.status == ObdParser::ParseStatus::UNABLE_TO_CONNECT) {
-        store_.update([](VehicleData& d) { d.rpm_raw = 0; });
-    }
+    applyTelemetryQuery(ScheduledQuery{NormalQueryKind::RPM, "010C1\r"}, resp);
 }
 
 void BtObdManager::tick() {
@@ -121,7 +204,12 @@ void BtObdManager::tick() {
         return;
     }
 
-    pollRpm();
+    const OperatingMode mode = store_.snapshot().current_mode;
+    if (mode == OperatingMode::MODE_NORMAL) {
+        pollNormalCycle();
+    } else {
+        pollRpm();
+    }
 }
 
 #else

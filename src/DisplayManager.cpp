@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "ObdParser.h"
+#include "SpeedDensity.h"
 
 namespace {
 constexpr uint16_t COLOR_BG      = TFT_BLACK;
@@ -54,7 +55,7 @@ void DisplayManager::drawNormalStaticLayout() {
     needsStaticRedraw_ = false;
 }
 
-void DisplayManager::renderRpmBarSprite(uint16_t rpm, bool obdConnected) {
+void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, bool obdConnected) {
     spriteRpmBar_.fillSprite(COLOR_BG);
     spriteRpmBar_.drawRect(0, 0, Config::SPRITE_RPM_BAR_W, Config::SPRITE_RPM_BAR_H, COLOR_GRID);
 
@@ -86,9 +87,13 @@ void DisplayManager::renderRpmBarSprite(uint16_t rpm, bool obdConnected) {
 
     char buf[24];
     std::snprintf(buf, sizeof(buf), "RPM %u", static_cast<unsigned>(rpm));
-    spriteRpmBar_.setTextDatum(MC_DATUM);
+    spriteRpmBar_.setTextDatum(ML_DATUM);
     spriteRpmBar_.setTextColor(COLOR_VALUE);
-    spriteRpmBar_.drawString(buf, Config::SPRITE_RPM_BAR_W / 2, Config::SPRITE_RPM_BAR_H / 2, 4);
+    spriteRpmBar_.drawString(buf, 10, Config::SPRITE_RPM_BAR_H / 2, 4);
+
+    spriteRpmBar_.setTextDatum(MR_DATUM);
+    spriteRpmBar_.setTextColor(COLOR_ACCENT);
+    spriteRpmBar_.drawString(gearLabel, Config::SPRITE_RPM_BAR_W - 10, Config::SPRITE_RPM_BAR_H / 2, 4);
 
     spriteRpmBar_.pushSprite(8, 6);
 }
@@ -102,7 +107,7 @@ void DisplayManager::renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t 
     spriteNumeric_.pushSprite(x, y, 0, 0, w, h);
 }
 
-void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
+void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
     if (!initialized_) {
         return;
     }
@@ -116,15 +121,23 @@ void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
             displayRpm_, data.rpm_raw, ObdParser::emaAlphaForMode(data.current_mode));
     } else {
         displayRpm_ = 0.0f;
+        gearEstimator_.reset();
     }
 
     const uint16_t smoothedRpm = static_cast<uint16_t>(std::lround(displayRpm_));
-    renderRpmBarSprite(smoothedRpm, data.obd_connected);
+    const char gear = data.obd_connected
+                          ? gearEstimator_.update(data.rpm_raw, data.speed_kmh, nowMs)
+                          : '-';
+    renderRpmBarSprite(smoothedRpm, GearEstimator::gearLabel(gear), data.obd_connected);
 
     char buf[24];
     if (data.obd_connected) {
+        const uint16_t coolantColor =
+            (data.coolant_temp_c >= Config::COOLANT_OVERHEAT_C || (data.alert_flags & ALERT_OVERHEAT))
+                ? COLOR_BAR_MAX
+                : COLOR_VALUE;
         std::snprintf(buf, sizeof(buf), "%d C", static_cast<int>(data.coolant_temp_c));
-        renderNumericCell(8, 76, 148, 32, buf, COLOR_VALUE);
+        renderNumericCell(8, 76, 148, 32, buf, coolantColor);
 
         std::snprintf(buf, sizeof(buf), "%.1f V", static_cast<double>(data.battery_v));
         renderNumericCell(168, 76, 148, 32, buf, COLOR_ACCENT);
@@ -132,7 +145,12 @@ void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
         std::snprintf(buf, sizeof(buf), "%u km/h", static_cast<unsigned>(data.speed_kmh));
         renderNumericCell(8, 134, 148, 32, buf, COLOR_VALUE);
 
-        std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(data.fuel_kml));
+        if (data.speed_kmh < SpeedDensity::STOPPED_SPEED_KMH ||
+            data.fuel_lh <= SpeedDensity::MIN_FUEL_LH_FOR_KML) {
+            std::snprintf(buf, sizeof(buf), "%.1f L/h", static_cast<double>(data.fuel_lh));
+        } else {
+            std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(data.fuel_kml));
+        }
         renderNumericCell(168, 134, 148, 32, buf, COLOR_VALUE);
     } else {
         renderNumericCell(8, 76, 148, 32, "-- C", COLOR_VALUE);
@@ -140,6 +158,10 @@ void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
         renderNumericCell(8, 134, 148, 32, "-- km/h", COLOR_VALUE);
         renderNumericCell(168, 134, 148, 32, "--.- km/L", COLOR_VALUE);
     }
+}
+
+void DisplayManager::renderNormalPlaceholder(const VehicleData& data) {
+    renderNormal(data, millis());
 }
 
 #endif  // ARDUINO
