@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 #include "Config.h"
@@ -42,21 +43,45 @@ bool parseHexByte(char hi, char lo, uint8_t& out) {
     return true;
 }
 
+ParseStatus classifyErrorFrame(const std::string& norm) {
+    if (norm.empty()) {
+        return ParseStatus::MALFORMED;
+    }
+    if (norm.find("UNABLETOCONNECT") != std::string::npos) {
+        return ParseStatus::UNABLE_TO_CONNECT;
+    }
+    if (norm.find("NODATA") != std::string::npos) {
+        return ParseStatus::NO_DATA;
+    }
+    if (norm.find('?') != std::string::npos) {
+        return ParseStatus::QUESTION_MARK;
+    }
+    return ParseStatus::OK;
+}
+
+ParseStatus parseSingleBytePid(std::string_view raw, std::string_view header, uint8_t& out_a) {
+    const std::string norm = normalizeFrame(raw);
+    const ParseStatus err = classifyErrorFrame(norm);
+    if (err != ParseStatus::OK) {
+        return err;
+    }
+    const size_t pos = norm.find(header);
+    if (pos == std::string::npos || pos + header.size() + 2 > norm.size()) {
+        return ParseStatus::MALFORMED;
+    }
+    if (!parseHexByte(norm[pos + header.size()], norm[pos + header.size() + 1], out_a)) {
+        return ParseStatus::MALFORMED;
+    }
+    return ParseStatus::OK;
+}
+
 }  // namespace
 
 RpmParseResult parseRpmResponse(std::string_view raw) {
     const std::string norm = normalizeFrame(raw);
-    if (norm.empty()) {
-        return RpmParseResult{};
-    }
-    if (norm.find("UNABLETOCONNECT") != std::string::npos) {
-        return RpmParseResult{ParseStatus::UNABLE_TO_CONNECT, 0.0f, 0};
-    }
-    if (norm.find("NODATA") != std::string::npos) {
-        return RpmParseResult{ParseStatus::NO_DATA, 0.0f, 0};
-    }
-    if (norm.find('?') != std::string::npos) {
-        return RpmParseResult{ParseStatus::QUESTION_MARK, 0.0f, 0};
+    const ParseStatus err = classifyErrorFrame(norm);
+    if (err != ParseStatus::OK) {
+        return RpmParseResult{err, 0.0f, 0};
     }
 
     const size_t pos = norm.find("410C");
@@ -77,6 +102,64 @@ RpmParseResult parseRpmResponse(std::string_view raw) {
     res.rpm = rpm;
     res.rpm_rounded = static_cast<uint16_t>(std::lround(rpm));
     return res;
+}
+
+TempParseResult parseCoolantResponse(std::string_view raw) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, "4105", a);
+    if (status != ParseStatus::OK) {
+        return TempParseResult{status, 0};
+    }
+    return TempParseResult{ParseStatus::OK, static_cast<int16_t>(static_cast<int16_t>(a) - 40)};
+}
+
+UintParseResult parseSpeedResponse(std::string_view raw) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, "410D", a);
+    if (status != ParseStatus::OK) {
+        return UintParseResult{status, 0};
+    }
+    return UintParseResult{ParseStatus::OK, static_cast<uint16_t>(a)};
+}
+
+UintParseResult parseMapResponse(std::string_view raw) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, "410B", a);
+    if (status != ParseStatus::OK) {
+        return UintParseResult{status, 0};
+    }
+    return UintParseResult{ParseStatus::OK, static_cast<uint16_t>(a)};
+}
+
+TempParseResult parseIatResponse(std::string_view raw) {
+    uint8_t a = 0;
+    const ParseStatus status = parseSingleBytePid(raw, "410F", a);
+    if (status != ParseStatus::OK) {
+        return TempParseResult{status, 0};
+    }
+    return TempParseResult{ParseStatus::OK, static_cast<int16_t>(static_cast<int16_t>(a) - 40)};
+}
+
+VoltageParseResult parseBatteryVoltageResponse(std::string_view raw) {
+    const std::string norm = normalizeFrame(raw);
+    const ParseStatus err = classifyErrorFrame(norm);
+    if (err != ParseStatus::OK) {
+        return VoltageParseResult{err, 0.0f};
+    }
+
+    const size_t firstDigit = norm.find_first_of("0123456789");
+    if (firstDigit == std::string::npos) {
+        return VoltageParseResult{};
+    }
+
+    const char* startPtr = norm.c_str() + firstDigit;
+    char* endPtr = nullptr;
+    const float voltage = std::strtof(startPtr, &endPtr);
+    if (endPtr == startPtr || !std::isfinite(voltage) || voltage < 0.0f) {
+        return VoltageParseResult{};
+    }
+
+    return VoltageParseResult{ParseStatus::OK, voltage};
 }
 
 const std::array<AtCommandStep, 5>& atInitSequence() {
