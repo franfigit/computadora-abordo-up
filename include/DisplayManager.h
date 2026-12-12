@@ -32,7 +32,7 @@ public:
 private:
 #ifdef ARDUINO
     void drawNormalStaticLayout();
-    void renderRpmBarSprite(uint16_t rpm);
+    void renderRpmBarSprite(uint16_t rpm, bool obdConnected);
     void renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t h,
                            const char* text, uint16_t fgColor);
 
@@ -42,4 +42,5 @@ private:
 #endif
     bool initialized_ = false;
     bool needsStaticRedraw_ = true;
+    float displayRpm_ = 0.0f;
 };
