@@ -11,7 +11,7 @@ constexpr uint8_t PIN_TFT_CS   = 5;   // VSPI Chip Select
 constexpr uint8_t PIN_TFT_RST  = 4;   // Hardware Reset
 constexpr uint8_t PIN_TFT_DC   = 16;  // Data/Command
 constexpr uint8_t PIN_TFT_BLK  = 15;  // Backlight LEDC PWM
-constexpr uint8_t PIN_BTN      = 0;   // Onboard BOOT button (INPUT_PULLUP); swap to 27 for external button
+constexpr uint8_t PIN_BTN      = 27;  // Single multifunction button (INPUT_PULLUP)
 
 // ST7789 Landscape Display Configuration (320x170 RGB565, VSPI @ 40 MHz)
 constexpr uint16_t DISPLAY_WIDTH    = 320;

@@ -106,7 +106,6 @@ void setup() {
     }
 
     gButton.begin();
-    gPower.begin();
 
     if (!gDisplay.begin()) {
         if (Config::ENABLE_SERIAL_DEBUG) {
@@ -116,6 +115,10 @@ void setup() {
         Serial.printf("[DisplayManager] OK (sprites=%u bytes)\n",
                       static_cast<unsigned>(Config::SPRITE_TOTAL_BYTES));
     }
+
+    // Initialize backlight LEDC PWM AFTER DisplayManager::begin() because TFT_eSPI::init()
+    // calls pinMode(TFT_BL, OUTPUT), which detaches GPIO 15 from LEDC on arduino-esp32 3.x/4.x.
+    gPower.begin();
 
     xTaskCreatePinnedToCore(
         BT_OBD_Task,

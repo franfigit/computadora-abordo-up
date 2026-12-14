@@ -8,7 +8,15 @@
 void PowerManager::begin() {
 #ifdef ARDUINO
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-    ledcAttach(Config::PIN_TFT_BLK, Config::PWM_BLK_FREQ_HZ, Config::PWM_BLK_RES_BITS);
+    const bool attached = ledcAttach(
+        Config::PIN_TFT_BLK, Config::PWM_BLK_FREQ_HZ, Config::PWM_BLK_RES_BITS);
+    if (Config::ENABLE_SERIAL_DEBUG) {
+        Serial.printf("[PWR] Backlight LEDC attach GPIO %u (%lu Hz, %u-bit) -> %s\n",
+                      static_cast<unsigned>(Config::PIN_TFT_BLK),
+                      static_cast<unsigned long>(Config::PWM_BLK_FREQ_HZ),
+                      static_cast<unsigned>(Config::PWM_BLK_RES_BITS),
+                      attached ? "OK" : "FAIL");
+    }
 #else
     ledcSetup(Config::PWM_BLK_CHANNEL, Config::PWM_BLK_FREQ_HZ, Config::PWM_BLK_RES_BITS);
     ledcAttachPin(Config::PIN_TFT_BLK, Config::PWM_BLK_CHANNEL);
@@ -89,7 +97,11 @@ void PowerManager::applyBrightness() {
         return;
     }
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
-    ledcWrite(Config::PIN_TFT_BLK, dutyCycle());
+    const uint8_t duty = dutyCycle();
+    if (!ledcWrite(Config::PIN_TFT_BLK, duty)) {
+        ledcAttach(Config::PIN_TFT_BLK, Config::PWM_BLK_FREQ_HZ, Config::PWM_BLK_RES_BITS);
+        ledcWrite(Config::PIN_TFT_BLK, duty);
+    }
 #else
     ledcWrite(Config::PWM_BLK_CHANNEL, dutyCycle());
 #endif
