@@ -34,12 +34,18 @@ bool DisplayManager::begin() {
 
     initialized_ = (rpmPtr != nullptr) && (numPtr != nullptr);
     needsStaticRedraw_ = true;
+    bootAnimation_.reset();
+    bootStarted_ = false;
+    lastBootPhase_ = BootPhase::SPLASH_REVEAL;
+    lastSplashRailHalfW_ = 0;
+    lastSplashBarW_ = 0;
+    lastWipeY_ = 0;
+    wipeLabelsTopDrawn_ = false;
+    wipeLabelsBottomDrawn_ = false;
     return initialized_;
 }
 
-void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
-    tft_.fillScreen(COLOR_BG);
-
+void DisplayManager::drawNormalStaticChrome(NormalSubView subView) {
     // Row dividers: Top (0..53), Middle (54..111), Bottom (112..169)
     tft_.drawFastHLine(0, 54, Config::DISPLAY_WIDTH, COLOR_GRID);
     tft_.drawFastHLine(0, 112, Config::DISPLAY_WIDTH, COLOR_GRID);
@@ -65,6 +71,196 @@ void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
     lastMode_ = OperatingMode::MODE_NORMAL;
     lastSubView_ = subView;
     needsStaticRedraw_ = false;
+}
+
+void DisplayManager::drawNormalStaticLayout(NormalSubView subView) {
+    tft_.fillScreen(COLOR_BG);
+    drawNormalStaticChrome(subView);
+}
+
+void DisplayManager::drawBootBrandSprite(float brightness) {
+    const uint16_t brandColor = BootAnimation::scaleRgb565(COLOR_VALUE, brightness);
+    const uint16_t shadowColor = BootAnimation::scaleRgb565(COLOR_ACCENT, brightness * 0.35f);
+
+    spriteRpmBar_.fillSprite(COLOR_BG);
+    spriteRpmBar_.setFreeFont(&FreeSansBoldOblique24pt7b);
+    spriteRpmBar_.setTextDatum(MC_DATUM);
+
+    const int32_t cx = Config::SPRITE_RPM_BAR_W / 2;
+    const int32_t cy = (Config::SPRITE_RPM_BAR_H / 2) - 1;
+    spriteRpmBar_.setTextColor(shadowColor, COLOR_BG);
+    spriteRpmBar_.drawString(Config::BOOT_BRAND_TEXT, cx + 2, cy + 1);
+    spriteRpmBar_.setTextColor(brandColor, COLOR_BG);
+    spriteRpmBar_.drawString(Config::BOOT_BRAND_TEXT, cx, cy);
+    spriteRpmBar_.pushSprite(8, 46);
+    spriteRpmBar_.setTextFont(4);
+}
+
+void DisplayManager::renderBootAnimation(const BootFrame& frame) {
+    const bool phaseChanged = (!bootStarted_) || (frame.phase != lastBootPhase_);
+    bootStarted_ = true;
+    lastBootPhase_ = frame.phase;
+
+    constexpr int32_t kRailHalfMax = 144;
+    constexpr int32_t kRailLeft = 160 - kRailHalfMax;  // 16
+    constexpr int32_t kRailWidth = kRailHalfMax * 2;   // 288
+    constexpr int32_t kTopRailY = 32;
+    constexpr int32_t kBotRailY = 102;
+    constexpr int32_t kProgBarY = 112;
+    constexpr int32_t kProgBarH = 5;
+
+    if (frame.phase == BootPhase::SPLASH_REVEAL) {
+        if (phaseChanged) {
+            tft_.fillScreen(COLOR_BG);
+            lastSplashRailHalfW_ = 0;
+            lastSplashBarW_ = 0;
+            lastWipeY_ = 0;
+            wipeLabelsTopDrawn_ = false;
+            wipeLabelsBottomDrawn_ = false;
+        }
+
+        const float lineT = (frame.phaseProgress < 0.65f) ? (frame.phaseProgress / 0.65f) : 1.0f;
+        const int32_t halfW =
+            static_cast<int32_t>(std::lround(BootAnimation::easeOutCubic(lineT) * kRailHalfMax));
+        if (halfW > lastSplashRailHalfW_) {
+            const int32_t delta = halfW - lastSplashRailHalfW_;
+            tft_.fillRect(160 - halfW, kTopRailY, delta, 2, COLOR_ACCENT);
+            tft_.fillRect(160 + lastSplashRailHalfW_, kTopRailY, delta, 2, COLOR_ACCENT);
+            tft_.fillRect(160 - halfW, kBotRailY, delta, 2, COLOR_ACCENT);
+            tft_.fillRect(160 + lastSplashRailHalfW_, kBotRailY, delta, 2, COLOR_ACCENT);
+            lastSplashRailHalfW_ = halfW;
+        }
+
+        const float brandT =
+            (frame.phaseProgress > 0.15f) ? ((frame.phaseProgress - 0.15f) / 0.85f) : 0.0f;
+        drawBootBrandSprite(BootAnimation::easeOutCubic(brandT));
+
+        if (frame.phaseProgress > 0.45f) {
+            const float subT = (frame.phaseProgress - 0.45f) / 0.55f;
+            const uint16_t subColor =
+                BootAnimation::scaleRgb565(COLOR_LABEL, BootAnimation::easeOutCubic(subT));
+            tft_.setTextDatum(MC_DATUM);
+            tft_.setTextColor(subColor, COLOR_BG);
+            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, 136, 2);
+        }
+        return;
+    }
+
+    if (frame.phase == BootPhase::SPLASH_HOLD) {
+        if (phaseChanged) {
+            tft_.fillRect(kRailLeft, kTopRailY, kRailWidth, 2, COLOR_ACCENT);
+            tft_.fillRect(kRailLeft, kBotRailY, kRailWidth, 2, COLOR_ACCENT);
+            drawBootBrandSprite(1.0f);
+            tft_.setTextDatum(MC_DATUM);
+            tft_.setTextColor(COLOR_LABEL, COLOR_BG);
+            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, 136, 2);
+            tft_.fillRect(kRailLeft, kProgBarY, kRailWidth, kProgBarH, COLOR_GRID);
+            lastSplashBarW_ = 0;
+        }
+
+        const int32_t targetW = static_cast<int32_t>(
+            std::lround(BootAnimation::easeInOutCubic(frame.phaseProgress) * kRailWidth));
+        if (targetW > lastSplashBarW_) {
+            constexpr int32_t kYellowX =
+                (kRailWidth * static_cast<int32_t>(Config::RPM_PRE_ALERT)) /
+                static_cast<int32_t>(Config::RPM_MAX_SCALE);
+            constexpr int32_t kRedX =
+                (kRailWidth * static_cast<int32_t>(Config::RPM_SHIFT_OPTIMAL)) /
+                static_cast<int32_t>(Config::RPM_MAX_SCALE);
+
+            for (int32_t x = lastSplashBarW_; x < targetW; ++x) {
+                uint16_t col = COLOR_BAR_OK;
+                if (x >= kRedX) {
+                    col = COLOR_BAR_MAX;
+                } else if (x >= kYellowX) {
+                    col = COLOR_BAR_HI;
+                }
+                tft_.drawFastVLine(kRailLeft + x, kProgBarY, kProgBarH, col);
+            }
+            lastSplashBarW_ = targetW;
+        }
+        return;
+    }
+
+    if (frame.phase == BootPhase::TRANSITION_WIPE) {
+        if (phaseChanged) {
+            lastWipeY_ = 0;
+            wipeLabelsTopDrawn_ = false;
+            wipeLabelsBottomDrawn_ = false;
+        }
+
+        const int32_t targetY = static_cast<int32_t>(
+            std::lround(BootAnimation::easeInOutCubic(frame.phaseProgress) * Config::DISPLAY_HEIGHT));
+        if (targetY > lastWipeY_) {
+            const int32_t clearEndY =
+                (targetY > (lastWipeY_ + 2)) ? targetY : (lastWipeY_ + 2);
+            const int32_t clampedClearEnd =
+                (clearEndY > Config::DISPLAY_HEIGHT) ? Config::DISPLAY_HEIGHT : clearEndY;
+            tft_.fillRect(0, lastWipeY_, Config::DISPLAY_WIDTH, clampedClearEnd - lastWipeY_, COLOR_BG);
+
+            // Reveal Normal VIEW_TRIP chrome directly behind the cyan scanline
+            if (lastWipeY_ <= 54 && targetY > 54) {
+                tft_.drawFastHLine(0, 54, Config::DISPLAY_WIDTH, COLOR_GRID);
+            }
+            if (lastWipeY_ <= 112 && targetY > 112) {
+                tft_.drawFastHLine(0, 112, Config::DISPLAY_WIDTH, COLOR_GRID);
+            }
+            if (targetY > 54) {
+                const int32_t vStart = (lastWipeY_ > 54) ? lastWipeY_ : 54;
+                const int32_t vEnd = (targetY > Config::DISPLAY_HEIGHT) ? Config::DISPLAY_HEIGHT : targetY;
+                if (vEnd > vStart) {
+                    tft_.drawFastVLine(160, vStart, vEnd - vStart, COLOR_GRID);
+                }
+            }
+            if (!wipeLabelsTopDrawn_ && targetY >= 74) {
+                tft_.setTextDatum(TL_DATUM);
+                tft_.setTextColor(COLOR_LABEL, COLOR_BG);
+                tft_.drawString("TEMP AGUA", 8, 58, 2);
+                tft_.drawString("BATERIA", 168, 58, 2);
+                wipeLabelsTopDrawn_ = true;
+            }
+            if (!wipeLabelsBottomDrawn_ && targetY >= 132) {
+                tft_.setTextDatum(TL_DATUM);
+                tft_.setTextColor(COLOR_LABEL, COLOR_BG);
+                tft_.drawString("VELOCIDAD", 8, 116, 2);
+                tft_.drawString("CONSUMO", 168, 116, 2);
+                wipeLabelsBottomDrawn_ = true;
+            }
+
+            if (targetY + 2 <= Config::DISPLAY_HEIGHT) {
+                tft_.fillRect(0, targetY, Config::DISPLAY_WIDTH, 2, COLOR_ACCENT);
+            }
+            lastWipeY_ = targetY;
+        }
+        return;
+    }
+
+    if (frame.phase == BootPhase::GAUGE_SWEEP) {
+        if (phaseChanged) {
+            if (lastWipeY_ < Config::DISPLAY_HEIGHT) {
+                tft_.fillRect(0, lastWipeY_, Config::DISPLAY_WIDTH,
+                              Config::DISPLAY_HEIGHT - lastWipeY_, COLOR_BG);
+            }
+            drawNormalStaticChrome(NormalSubView::VIEW_TRIP);
+        }
+
+        renderRpmBarSprite(frame.rpm, GearEstimator::gearLabel(frame.gear), true);
+
+        char buf[24];
+        const uint16_t coolantColor =
+            (frame.coolantTempC >= Config::COOLANT_OVERHEAT_C) ? COLOR_BAR_MAX : COLOR_VALUE;
+        std::snprintf(buf, sizeof(buf), "%d C", static_cast<int>(frame.coolantTempC));
+        renderNumericCell(8, 76, 148, 32, buf, coolantColor);
+
+        std::snprintf(buf, sizeof(buf), "%.1f V", static_cast<double>(frame.batteryV));
+        renderNumericCell(168, 76, 148, 32, buf, COLOR_ACCENT);
+
+        std::snprintf(buf, sizeof(buf), "%u km/h", static_cast<unsigned>(frame.speedKmh));
+        renderNumericCell(8, 134, 148, 32, buf, COLOR_VALUE);
+
+        std::snprintf(buf, sizeof(buf), "%.1f km/L", static_cast<double>(frame.fuelKml));
+        renderNumericCell(168, 134, 148, 32, buf, COLOR_VALUE);
+    }
 }
 
 uint16_t DisplayManager::updateSmoothedRpm(const VehicleData& data, OperatingMode mode) {
@@ -144,6 +340,27 @@ void DisplayManager::renderNumericCell(int32_t x, int32_t y, int32_t w, int32_t 
 }
 
 void DisplayManager::render(const VehicleData& data, uint32_t nowMs) {
+    if (!initialized_) {
+        return;
+    }
+
+    if (!bootAnimation_.isDone()) {
+        if (data.current_mode == OperatingMode::MODE_RACING) {
+            bootAnimation_.skip();
+            needsStaticRedraw_ = true;
+        } else {
+            const BootFrame frame = bootAnimation_.update(nowMs);
+            if (frame.phase != BootPhase::DONE) {
+                renderBootAnimation(frame);
+                return;
+            }
+            displayRpm_ = 0.0f;
+            if (data.normal_subview != NormalSubView::VIEW_TRIP) {
+                needsStaticRedraw_ = true;
+            }
+        }
+    }
+
     if (data.current_mode == OperatingMode::MODE_RACING) {
         renderRacing(data, nowMs);
     } else {

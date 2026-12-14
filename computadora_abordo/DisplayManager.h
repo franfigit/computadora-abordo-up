@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BootAnimation.h"
 #include "Config.h"
 #include "GearEstimator.h"
 #include "ShiftLight.h"
@@ -44,8 +45,11 @@ public:
 
 private:
 #ifdef ARDUINO
+    void drawNormalStaticChrome(NormalSubView subView);
     void drawNormalStaticLayout(NormalSubView subView);
     void drawRacingStaticLayout(const ShiftLightState& shiftState, bool overheat);
+    void drawBootBrandSprite(float brightness);
+    void renderBootAnimation(const BootFrame& frame);
     bool drawRpmBarBase(uint16_t rpm, uint16_t bgColor, uint16_t barColor,
                         int32_t fillY, int32_t fillH, int32_t pushY,
                         bool obdConnected, bool drawBorder);
@@ -60,10 +64,18 @@ private:
     TFT_eSprite spriteRpmBar_{&tft_};
     TFT_eSprite spriteNumeric_{&tft_};
 #endif
+    BootAnimation bootAnimation_{};
     GearEstimator gearEstimator_{};
     ShiftLightController shiftLight_{};
     bool initialized_ = false;
     bool needsStaticRedraw_ = true;
+    bool bootStarted_ = false;
+    BootPhase lastBootPhase_ = BootPhase::SPLASH_REVEAL;
+    int32_t lastSplashRailHalfW_ = 0;
+    int32_t lastSplashBarW_ = 0;
+    int32_t lastWipeY_ = 0;
+    bool wipeLabelsTopDrawn_ = false;
+    bool wipeLabelsBottomDrawn_ = false;
     OperatingMode lastMode_ = OperatingMode::MODE_NORMAL;
     NormalSubView lastSubView_ = NormalSubView::VIEW_TRIP;
     bool lastOverheat_ = false;

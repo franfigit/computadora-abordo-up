@@ -95,4 +95,24 @@ constexpr float    ENGINE_OFF_VOLTAGE_V = 12.6f;
 constexpr uint32_t ENGINE_OFF_DIM_MS    = 30000;  // 30 s -> 10% PWM dim
 constexpr uint32_t ENGINE_OFF_SLEEP_MS  = 60000;  // 60 s -> Deep Sleep
 
+// Boot Animation ("FAIROX" splash -> cyan scanline wipe -> instrument cluster sweep)
+constexpr const char* BOOT_BRAND_TEXT        = "FAIROX";
+constexpr const char* BOOT_SUBTITLE_TEXT     = "VW TAKE UP!  OBD-II";
+constexpr uint32_t BOOT_SPLASH_REVEAL_MS     = 550;   // Framing rails expand + brand fade-in
+constexpr uint32_t BOOT_SPLASH_HOLD_MS       = 850;   // 3-zone racing bar sweep under brand
+constexpr uint32_t BOOT_WIPE_MS              = 300;   // Cyan horizontal scanline wipe to main UI
+constexpr uint32_t BOOT_SWEEP_UP_MS          = 520;   // Gauge sweep 0 -> MAX
+constexpr uint32_t BOOT_SWEEP_HOLD_MS        = 120;   // Brief peak hold at redline
+constexpr uint32_t BOOT_SWEEP_DOWN_MS        = 500;   // Gauge sweep MAX -> 0
+constexpr uint32_t BOOT_SWEEP_TOTAL_MS       =
+    BOOT_SWEEP_UP_MS + BOOT_SWEEP_HOLD_MS + BOOT_SWEEP_DOWN_MS;
+constexpr uint32_t BOOT_TOTAL_DURATION_MS    =
+    BOOT_SPLASH_REVEAL_MS + BOOT_SPLASH_HOLD_MS + BOOT_WIPE_MS + BOOT_SWEEP_TOTAL_MS;
+
+constexpr uint16_t BOOT_SWEEP_MAX_RPM        = RPM_MAX_SCALE;  // 6600 RPM
+constexpr int16_t  BOOT_SWEEP_MAX_COOLANT_C  = 120;
+constexpr float    BOOT_SWEEP_MAX_BATTERY_V  = 15.0f;
+constexpr uint16_t BOOT_SWEEP_MAX_SPEED_KMH  = 180;
+constexpr float    BOOT_SWEEP_MAX_FUEL_KML   = 25.0f;
+
 }  // namespace Config
