@@ -64,7 +64,7 @@ constexpr uint16_t AUTO_RACING_EXIT_RPM     = 2500;
 constexpr uint32_t AUTO_RACING_EXIT_HOLD_MS = 4000;
 
 // Diagnostic Serial Logging (set false for final in-car build)
-constexpr bool     ENABLE_SERIAL_DEBUG          = true;
+constexpr bool     ENABLE_SERIAL_DEBUG          = false;
 constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
 
 // Bluetooth SPP ELM327 Reconnect & Timeouts
