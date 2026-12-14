@@ -44,6 +44,7 @@ void test_boot_animation_phases_and_gauge_sweep_curve() {
     BootAnimation anim;
     assert(!anim.isDone());
     assert(std::strcmp(Config::BOOT_BRAND_TEXT, "FAIROX") == 0);
+    assert(std::strcmp(Config::BOOT_BRAND_TAGLINE, "TECHNOLOGIES") == 0);
 
     const uint32_t t0 = 1000;  // Non-zero start time verifies relative elapsed math
     const uint32_t holdStart = t0 + Config::BOOT_SPLASH_REVEAL_MS;

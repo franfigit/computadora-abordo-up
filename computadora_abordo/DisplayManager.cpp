@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "ObdParser.h"
 #include "SpeedDensity.h"
@@ -92,7 +93,41 @@ void DisplayManager::drawBootBrandSprite(float brightness) {
     spriteRpmBar_.drawString(Config::BOOT_BRAND_TEXT, cx + 2, cy + 1);
     spriteRpmBar_.setTextColor(brandColor, COLOR_BG);
     spriteRpmBar_.drawString(Config::BOOT_BRAND_TEXT, cx, cy);
-    spriteRpmBar_.pushSprite(8, 46);
+    spriteRpmBar_.pushSprite(8, 26);
+    spriteRpmBar_.setTextFont(4);
+}
+
+void DisplayManager::drawBootTaglineSprite(float brightness) {
+    constexpr int32_t kSliceH = 22;
+    const uint16_t tagColor = BootAnimation::scaleRgb565(COLOR_VALUE, brightness);
+
+    spriteRpmBar_.setFreeFont(&FreeSansBoldOblique24pt7b);
+    const int32_t targetW = spriteRpmBar_.textWidth(Config::BOOT_BRAND_TEXT);
+
+    spriteRpmBar_.setFreeFont(&FreeSansBoldOblique9pt7b);
+    const int32_t rawW = spriteRpmBar_.textWidth(Config::BOOT_BRAND_TAGLINE);
+    const size_t len = std::strlen(Config::BOOT_BRAND_TAGLINE);
+    const int32_t extraTotal = (targetW > rawW) ? (targetW - rawW) : 0;
+    const int32_t totalW = (targetW > rawW) ? targetW : rawW;
+    const int32_t startX = (Config::SPRITE_RPM_BAR_W - totalW) / 2;
+
+    spriteRpmBar_.fillRect(0, 0, Config::SPRITE_RPM_BAR_W, kSliceH, COLOR_BG);
+    spriteRpmBar_.setTextDatum(L_BASELINE);
+    spriteRpmBar_.setTextColor(tagColor, COLOR_BG);
+
+    int32_t cursorX = 0;
+    char chStr[2] = {'\0', '\0'};
+    for (size_t i = 0; i < len; ++i) {
+        chStr[0] = Config::BOOT_BRAND_TAGLINE[i];
+        const int32_t trackOffset =
+            (len > 1) ? static_cast<int32_t>((extraTotal * static_cast<int32_t>(i)) /
+                                             static_cast<int32_t>(len - 1))
+                      : 0;
+        spriteRpmBar_.drawString(chStr, startX + cursorX + trackOffset, 17);
+        cursorX += spriteRpmBar_.textWidth(chStr);
+    }
+
+    spriteRpmBar_.pushSprite(8, 70, 0, 0, Config::SPRITE_RPM_BAR_W, kSliceH);
     spriteRpmBar_.setTextFont(4);
 }
 
@@ -104,10 +139,11 @@ void DisplayManager::renderBootAnimation(const BootFrame& frame) {
     constexpr int32_t kRailHalfMax = 144;
     constexpr int32_t kRailLeft = 160 - kRailHalfMax;  // 16
     constexpr int32_t kRailWidth = kRailHalfMax * 2;   // 288
-    constexpr int32_t kTopRailY = 32;
-    constexpr int32_t kBotRailY = 102;
-    constexpr int32_t kProgBarY = 112;
+    constexpr int32_t kTopRailY = 18;
+    constexpr int32_t kBotRailY = 97;
+    constexpr int32_t kProgBarY = 107;
     constexpr int32_t kProgBarH = 5;
+    constexpr int32_t kSubtitleY = 134;
 
     if (frame.phase == BootPhase::SPLASH_REVEAL) {
         if (phaseChanged) {
@@ -135,13 +171,18 @@ void DisplayManager::renderBootAnimation(const BootFrame& frame) {
             (frame.phaseProgress > 0.15f) ? ((frame.phaseProgress - 0.15f) / 0.85f) : 0.0f;
         drawBootBrandSprite(BootAnimation::easeOutCubic(brandT));
 
+        if (frame.phaseProgress > 0.28f) {
+            const float tagT = (frame.phaseProgress - 0.28f) / 0.72f;
+            drawBootTaglineSprite(BootAnimation::easeOutCubic(tagT));
+        }
+
         if (frame.phaseProgress > 0.45f) {
             const float subT = (frame.phaseProgress - 0.45f) / 0.55f;
             const uint16_t subColor =
                 BootAnimation::scaleRgb565(COLOR_LABEL, BootAnimation::easeOutCubic(subT));
             tft_.setTextDatum(MC_DATUM);
             tft_.setTextColor(subColor, COLOR_BG);
-            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, 136, 2);
+            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, kSubtitleY, 2);
         }
         return;
     }
@@ -151,9 +192,10 @@ void DisplayManager::renderBootAnimation(const BootFrame& frame) {
             tft_.fillRect(kRailLeft, kTopRailY, kRailWidth, 2, COLOR_ACCENT);
             tft_.fillRect(kRailLeft, kBotRailY, kRailWidth, 2, COLOR_ACCENT);
             drawBootBrandSprite(1.0f);
+            drawBootTaglineSprite(1.0f);
             tft_.setTextDatum(MC_DATUM);
             tft_.setTextColor(COLOR_LABEL, COLOR_BG);
-            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, 136, 2);
+            tft_.drawString(Config::BOOT_SUBTITLE_TEXT, Config::DISPLAY_WIDTH / 2, kSubtitleY, 2);
             tft_.fillRect(kRailLeft, kProgBarY, kRailWidth, kProgBarH, COLOR_GRID);
             lastSplashBarW_ = 0;
         }

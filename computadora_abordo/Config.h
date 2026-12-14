@@ -95,8 +95,9 @@ constexpr float    ENGINE_OFF_VOLTAGE_V = 12.6f;
 constexpr uint32_t ENGINE_OFF_DIM_MS    = 30000;  // 30 s -> 10% PWM dim
 constexpr uint32_t ENGINE_OFF_SLEEP_MS  = 60000;  // 60 s -> Deep Sleep
 
-// Boot Animation ("FAIROX" splash -> cyan scanline wipe -> instrument cluster sweep)
+// Boot Animation ("FAIROX / TECHNOLOGIES" splash -> cyan scanline wipe -> instrument cluster sweep)
 constexpr const char* BOOT_BRAND_TEXT        = "FAIROX";
+constexpr const char* BOOT_BRAND_TAGLINE     = "TECHNOLOGIES";
 constexpr const char* BOOT_SUBTITLE_TEXT     = "VW TAKE UP!  OBD-II";
 constexpr uint32_t BOOT_SPLASH_REVEAL_MS     = 550;   // Framing rails expand + brand fade-in
 constexpr uint32_t BOOT_SPLASH_HOLD_MS       = 850;   // 3-zone racing bar sweep under brand

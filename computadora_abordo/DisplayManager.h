@@ -49,6 +49,7 @@ private:
     void drawNormalStaticLayout(NormalSubView subView);
     void drawRacingStaticLayout(const ShiftLightState& shiftState, bool overheat);
     void drawBootBrandSprite(float brightness);
+    void drawBootTaglineSprite(float brightness);
     void renderBootAnimation(const BootFrame& frame);
     bool drawRpmBarBase(uint16_t rpm, uint16_t bgColor, uint16_t barColor,
                         int32_t fillY, int32_t fillH, int32_t pushY,
