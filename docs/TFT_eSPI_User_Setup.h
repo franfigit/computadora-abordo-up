@@ -5,6 +5,16 @@
 
 #define USER_SETUP_INFO "VW_UP_ST7789_320x170"
 
+// Compatibilidad con arduino-esp32 >= 4.x (ESP-IDF 6), donde VSPI_HOST/HSPI_HOST fueron removidos
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 4)
+  #ifndef VSPI_HOST
+    #define VSPI_HOST SPI3_HOST
+  #endif
+  #ifndef HSPI_HOST
+    #define HSPI_HOST SPI2_HOST
+  #endif
+#endif
+
 #define ST7789_DRIVER
 
 #define TFT_WIDTH  170

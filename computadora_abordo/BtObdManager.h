@@ -42,4 +42,6 @@ private:
     bool initialized_ = false;
     bool elmReady_ = false;
     uint32_t lastReconnectAttemptMs_ = 0;
+    uint32_t lastTelemetryLogMs_ = 0;
+    bool wasConnected_ = false;
 };

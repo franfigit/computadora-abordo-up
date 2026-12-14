@@ -18,7 +18,7 @@ void test_pin_mapping_and_memory_budget() {
     assert(Config::PIN_TFT_RST == 4);
     assert(Config::PIN_TFT_DC == 16);
     assert(Config::PIN_TFT_BLK == 15);
-    assert(Config::PIN_BTN == 27);
+    assert(Config::PIN_BTN == 0);
 
     // Landscape 320x170 RGB565 @ 40 MHz
     assert(Config::DISPLAY_WIDTH == 320);

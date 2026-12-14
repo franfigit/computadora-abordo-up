@@ -36,12 +36,29 @@ void UI_Render_Task(void* /*pvParameters*/) {
         const ButtonGesture gesture = gButton.poll(nowMs);
         if (gesture != ButtonGesture::NONE) {
             bool redraw = false;
+            OperatingMode newMode = OperatingMode::MODE_NORMAL;
+            NormalSubView newSubView = NormalSubView::VIEW_TRIP;
             gVehicleStore.update([&](VehicleData& d) {
                 redraw = ButtonManager::applyGesture(gesture, d, gPower);
                 if (gesture == ButtonGesture::LONG_PRESS) {
                     gAutoRacing.notifyManualModeChange(d.current_mode);
                 }
+                newMode = d.current_mode;
+                newSubView = d.normal_subview;
             });
+            if (Config::ENABLE_SERIAL_DEBUG) {
+                if (gesture == ButtonGesture::SHORT_PRESS) {
+                    Serial.printf("[BTN] SHORT_PRESS -> subview=%s\n",
+                                  newSubView == NormalSubView::VIEW_TRIP ? "TRIP" : "DIAG");
+                } else if (gesture == ButtonGesture::LONG_PRESS) {
+                    Serial.printf("[BTN] LONG_PRESS -> mode=%s\n",
+                                  newMode == OperatingMode::MODE_RACING ? "RACING" : "NORMAL");
+                } else if (gesture == ButtonGesture::DOUBLE_TAP) {
+                    Serial.printf("[BTN] DOUBLE_TAP -> brightness=%s (duty=%u)\n",
+                                  gPower.brightnessMode() == BrightnessMode::DAY ? "DAY" : "NIGHT",
+                                  static_cast<unsigned>(gPower.dutyCycle()));
+                }
+            }
             if (redraw) {
                 gDisplay.invalidateStaticLayout();
             }
@@ -53,10 +70,20 @@ void UI_Render_Task(void* /*pvParameters*/) {
             gVehicleStore.update([autoMode](VehicleData& d) { d.current_mode = autoMode; });
             snap.current_mode = autoMode;
             gDisplay.invalidateStaticLayout();
+            if (Config::ENABLE_SERIAL_DEBUG) {
+                Serial.printf("[AUTO] Switched mode -> %s (rpm=%u)\n",
+                              autoMode == OperatingMode::MODE_RACING ? "RACING" : "NORMAL",
+                              static_cast<unsigned>(snap.rpm_raw));
+            }
         }
 
         gPower.updateEngineOffState(snap.battery_v, nowMs);
         if (gPower.shouldEnterDeepSleep()) {
+            if (Config::ENABLE_SERIAL_DEBUG) {
+                Serial.printf("[PWR] Entering Deep Sleep (battery=%.2fV)\n",
+                              static_cast<double>(snap.battery_v));
+                Serial.flush();
+            }
             gPower.enterDeepSleep();
         }
 
@@ -68,13 +95,26 @@ void UI_Render_Task(void* /*pvParameters*/) {
 }  // namespace
 
 void setup() {
-    Serial.begin(115200);
+    if (Config::ENABLE_SERIAL_DEBUG) {
+        Serial.begin(115200);
+        delay(200);
+        Serial.println("\n=== VW Take up! OBD-II Dashboard ===");
+        Serial.printf("[BOOT] Target ELM327 MAC=%s (useMac=%s) PIN=%s\n",
+                      Config::ELM327_MAC_ADDRESS_STR,
+                      Config::ELM327_USE_MAC_ADDRESS ? "true" : "false",
+                      Config::ELM327_PIN);
+    }
 
     gButton.begin();
     gPower.begin();
 
     if (!gDisplay.begin()) {
-        Serial.println("[DisplayManager] ERROR: Failed to allocate partial SRAM sprites");
+        if (Config::ENABLE_SERIAL_DEBUG) {
+            Serial.println("[DisplayManager] ERROR: Failed to allocate partial SRAM sprites");
+        }
+    } else if (Config::ENABLE_SERIAL_DEBUG) {
+        Serial.printf("[DisplayManager] OK (sprites=%u bytes)\n",
+                      static_cast<unsigned>(Config::SPRITE_TOTAL_BYTES));
     }
 
     xTaskCreatePinnedToCore(

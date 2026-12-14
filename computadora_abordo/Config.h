@@ -11,7 +11,7 @@ constexpr uint8_t PIN_TFT_CS   = 5;   // VSPI Chip Select
 constexpr uint8_t PIN_TFT_RST  = 4;   // Hardware Reset
 constexpr uint8_t PIN_TFT_DC   = 16;  // Data/Command
 constexpr uint8_t PIN_TFT_BLK  = 15;  // Backlight LEDC PWM
-constexpr uint8_t PIN_BTN      = 27;  // Single multifunction button (INPUT_PULLUP)
+constexpr uint8_t PIN_BTN      = 0;   // Onboard BOOT button (INPUT_PULLUP); swap to 27 for external button
 
 // ST7789 Landscape Display Configuration (320x170 RGB565, VSPI @ 40 MHz)
 constexpr uint16_t DISPLAY_WIDTH    = 320;
@@ -63,8 +63,15 @@ constexpr uint16_t AUTO_RACING_ENTER_RPM    = 4200;
 constexpr uint16_t AUTO_RACING_EXIT_RPM     = 2500;
 constexpr uint32_t AUTO_RACING_EXIT_HOLD_MS = 4000;
 
+// Diagnostic Serial Logging (set false for final in-car build)
+constexpr bool     ENABLE_SERIAL_DEBUG          = true;
+constexpr uint32_t SERIAL_TELEMETRY_INTERVAL_MS = 1000;
+
 // Bluetooth SPP ELM327 Reconnect & Timeouts
 constexpr const char* ELM327_DEVICE_NAME     = "OBDII";
+constexpr const char* ELM327_MAC_ADDRESS_STR = "5C:8E:57:9E:0C:FC";
+constexpr uint8_t     ELM327_MAC_ADDRESS[6]  = {0x5C, 0x8E, 0x57, 0x9E, 0x0C, 0xFC};
+constexpr bool        ELM327_USE_MAC_ADDRESS = true;
 constexpr const char* ELM327_PIN             = "1234";
 constexpr uint32_t    BT_RECONNECT_INTERVAL_MS = 2500;
 constexpr uint32_t    ELM_RESPONSE_TIMEOUT_MS  = 1000;
