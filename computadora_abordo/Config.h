@@ -57,8 +57,9 @@ constexpr uint32_t RACING_IDLE_ATRV_TRIGGER_MS   = 5000;
 constexpr uint32_t RACING_IDLE_ATRV_INTERVAL_MS  = 5000;
 constexpr uint32_t SHIFT_BLINK_HALF_PERIOD_MS    = 50;  // 10 Hz (50 ms on / 50 ms off)
 
-// Optional Auto-Racing Mode Switching
+// Optional Auto-Racing Mode Switching & Gear Indicator
 constexpr bool     AUTO_RACING_ENABLED      = false;
+constexpr bool     SHOW_GEAR_INDICATOR      = false;
 constexpr uint16_t AUTO_RACING_ENTER_RPM    = 4200;
 constexpr uint16_t AUTO_RACING_EXIT_RPM     = 2500;
 constexpr uint32_t AUTO_RACING_EXIT_HOLD_MS = 4000;
@@ -75,6 +76,7 @@ constexpr bool        ELM327_USE_MAC_ADDRESS = true;
 constexpr const char* ELM327_PIN             = "1234";
 constexpr uint32_t    BT_RECONNECT_INTERVAL_MS = 2500;
 constexpr uint32_t    ELM_RESPONSE_TIMEOUT_MS  = 1000;
+constexpr uint8_t     OBD_RPM_MISS_ZERO_THRESHOLD = 3;
 
 // Single-Button Gesture Timings (GPIO 27, INPUT_PULLUP)
 constexpr uint32_t BTN_DEBOUNCE_MS          = 50;

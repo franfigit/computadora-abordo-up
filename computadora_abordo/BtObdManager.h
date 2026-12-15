@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "NormalScheduler.h"
 #include "RacingScheduler.h"
@@ -8,7 +9,6 @@
 
 #ifdef ARDUINO
 #include <BluetoothSerial.h>
-#include <string>
 #endif
 
 /**
@@ -22,6 +22,7 @@ public:
 
     void begin();
     void tick();
+    void applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp, uint32_t nowMs);
 
 private:
 #ifdef ARDUINO
@@ -30,7 +31,6 @@ private:
     std::string sendCommand(const char* cmd, uint32_t timeoutMs, uint32_t postDelayMs = 0);
     void pollNormalCycle();
     void pollRacingCycle();
-    void applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp);
     void markDisconnected();
 
     BluetoothSerial serialBt_{};
@@ -43,5 +43,6 @@ private:
     bool elmReady_ = false;
     uint32_t lastReconnectAttemptMs_ = 0;
     uint32_t lastTelemetryLogMs_ = 0;
+    uint8_t consecutiveRpmMisses_ = 0;
     bool wasConnected_ = false;
 };

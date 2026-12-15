@@ -54,6 +54,7 @@ void BtObdManager::markDisconnected() {
     }
     wasConnected_ = false;
     elmReady_ = false;
+    consecutiveRpmMisses_ = 0;
     normalScheduler_.reset();
     racingScheduler_.reset(millis());
     store_.update([](VehicleData& d) {
@@ -175,6 +176,7 @@ bool BtObdManager::connectAndInit() {
     }
     wasConnected_ = true;
     elmReady_ = true;
+    consecutiveRpmMisses_ = 0;
     normalScheduler_.reset();
     racingScheduler_.reset(millis());
     store_.update([](VehicleData& d) { d.obd_connected = true; });
@@ -184,8 +186,9 @@ bool BtObdManager::connectAndInit() {
     return true;
 }
 
-void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp) {
-    const uint32_t nowMs = millis();
+#endif  // ARDUINO
+
+void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::string& resp, uint32_t nowMs) {
 
     auto recomputeFuel = [](VehicleData& d) {
         const SpeedDensity::FuelResult fuel =
@@ -198,6 +201,7 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
         case ObdQueryKind::RPM: {
             const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
             if (parsed.ok()) {
+                consecutiveRpmMisses_ = 0;
                 store_.update([&parsed, nowMs, &recomputeFuel](VehicleData& d) {
                     d.obd_connected = true;
                     d.rpm_raw = parsed.rpm_rounded;
@@ -206,10 +210,15 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
                 });
             } else if (parsed.status == ObdParser::ParseStatus::UNABLE_TO_CONNECT ||
                        parsed.status == ObdParser::ParseStatus::NO_DATA) {
-                store_.update([&recomputeFuel](VehicleData& d) {
-                    d.rpm_raw = 0;
-                    recomputeFuel(d);
-                });
+                if (consecutiveRpmMisses_ < 255) {
+                    ++consecutiveRpmMisses_;
+                }
+                if (consecutiveRpmMisses_ >= Config::OBD_RPM_MISS_ZERO_THRESHOLD) {
+                    store_.update([&recomputeFuel](VehicleData& d) {
+                        d.rpm_raw = 0;
+                        recomputeFuel(d);
+                    });
+                }
             }
             break;
         }
@@ -263,10 +272,12 @@ void BtObdManager::applyTelemetryQuery(const ScheduledQuery& query, const std::s
     }
 }
 
+#ifdef ARDUINO
+
 void BtObdManager::pollNormalCycle() {
     const ScheduledQuery query = normalScheduler_.nextQuery();
     const std::string resp = sendCommand(query.command, Config::ELM_RESPONSE_TIMEOUT_MS);
-    applyTelemetryQuery(query, resp);
+    applyTelemetryQuery(query, resp, millis());
 }
 
 void BtObdManager::pollRacingCycle() {
@@ -276,7 +287,7 @@ void BtObdManager::pollRacingCycle() {
         const ObdParser::RpmParseResult parsed = ObdParser::parseRpmResponse(resp);
         racingScheduler_.recordRpmSample(parsed.rpm_rounded, parsed.ok(), millis());
     }
-    applyTelemetryQuery(query, resp);
+    applyTelemetryQuery(query, resp, millis());
 }
 
 void BtObdManager::tick() {
@@ -332,7 +343,9 @@ void BtObdManager::tick() {
     }
 }
 
-#else
+#endif  // ARDUINO
+
+#ifndef ARDUINO
 
 void BtObdManager::begin() {
     initialized_ = true;
@@ -340,4 +353,4 @@ void BtObdManager::begin() {
 
 void BtObdManager::tick() {}
 
-#endif  // ARDUINO
+#endif  // !ARDUINO

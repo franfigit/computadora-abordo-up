@@ -286,7 +286,9 @@ void DisplayManager::renderBootAnimation(const BootFrame& frame) {
             drawNormalStaticChrome(NormalSubView::VIEW_TRIP);
         }
 
-        renderRpmBarSprite(frame.rpm, GearEstimator::gearLabel(frame.gear), true);
+        const char* gearText =
+            Config::SHOW_GEAR_INDICATOR ? GearEstimator::gearLabel(frame.gear) : "";
+        renderRpmBarSprite(frame.rpm, gearText, true);
 
         char buf[24];
         const uint16_t coolantColor =
@@ -364,9 +366,11 @@ void DisplayManager::renderRpmBarSprite(uint16_t rpm, const char* gearLabel, boo
     spriteRpmBar_.setTextColor(COLOR_VALUE);
     spriteRpmBar_.drawString(buf, 10, Config::SPRITE_RPM_BAR_H / 2, 4);
 
-    spriteRpmBar_.setTextDatum(MR_DATUM);
-    spriteRpmBar_.setTextColor(COLOR_ACCENT);
-    spriteRpmBar_.drawString(gearLabel, Config::SPRITE_RPM_BAR_W - 10, Config::SPRITE_RPM_BAR_H / 2, 4);
+    if (gearLabel != nullptr && gearLabel[0] != '\0') {
+        spriteRpmBar_.setTextDatum(MR_DATUM);
+        spriteRpmBar_.setTextColor(COLOR_ACCENT);
+        spriteRpmBar_.drawString(gearLabel, Config::SPRITE_RPM_BAR_W - 10, Config::SPRITE_RPM_BAR_H / 2, 4);
+    }
 
     spriteRpmBar_.pushSprite(8, 6);
 }
@@ -500,13 +504,17 @@ void DisplayManager::renderNormal(const VehicleData& data, uint32_t nowMs) {
     }
 
     const uint16_t smoothedRpm = updateSmoothedRpm(data, OperatingMode::MODE_NORMAL);
-    if (!data.obd_connected) {
-        gearEstimator_.reset();
+    const char* gearText = "";
+    if (Config::SHOW_GEAR_INDICATOR) {
+        if (!data.obd_connected) {
+            gearEstimator_.reset();
+        }
+        const char gear = data.obd_connected
+                              ? gearEstimator_.update(data.rpm_raw, data.speed_kmh, nowMs)
+                              : '-';
+        gearText = GearEstimator::gearLabel(gear);
     }
-    const char gear = data.obd_connected
-                          ? gearEstimator_.update(data.rpm_raw, data.speed_kmh, nowMs)
-                          : '-';
-    renderRpmBarSprite(smoothedRpm, GearEstimator::gearLabel(gear), data.obd_connected);
+    renderRpmBarSprite(smoothedRpm, gearText, data.obd_connected);
 
     char buf[24];
     if (data.obd_connected) {
