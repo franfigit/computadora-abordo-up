@@ -46,9 +46,9 @@ constexpr uint32_t UI_FRAME_PERIOD_MS     = 16;  // ~60 FPS
 
 // Engine & Shift-Light Thresholds (VW 1.0 MPI EA211)
 constexpr uint16_t RPM_MAX_SCALE          = 6600;
-constexpr uint16_t RPM_PRE_ALERT          = 5200;
-constexpr uint16_t RPM_SHIFT_OPTIMAL      = 5700;
-constexpr uint16_t RPM_OVER_REV           = 6000;
+constexpr uint16_t RPM_PRE_ALERT          = 5000;
+constexpr uint16_t RPM_SHIFT_OPTIMAL      = 5500;
+constexpr uint16_t RPM_OVER_REV           = 5800;
 constexpr int16_t  COOLANT_OVERHEAT_C     = 103;
 constexpr float    RPM_EMA_ALPHA_NORMAL   = 0.30f;
 constexpr float    RPM_EMA_ALPHA_RACING   = 0.50f;

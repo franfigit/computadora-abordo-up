@@ -60,34 +60,34 @@ void test_shift_light_zones_and_transition_only_redraws() {
     assert(std::string_view(s0.label) == "READY");
     assert(s0.backgroundChanged == true);
 
-    // Stay in READY at 5199 RPM -> backgroundChanged = false
-    auto s1 = sl.update(5199, 116);
+    // Stay in READY at 4999 RPM -> backgroundChanged = false
+    auto s1 = sl.update(4999, 116);
     assert(s1.zone == ShiftZone::READY);
     assert(s1.backgroundChanged == false);
 
-    // Enter PREP at 5200 RPM -> yellow #FFE600 (0xFF20), black text, backgroundChanged = true
-    auto s2 = sl.update(5200, 132);
+    // Enter PREP at 5000 RPM -> yellow #FFE600 (0xFF20), black text, backgroundChanged = true
+    auto s2 = sl.update(5000, 132);
     assert(s2.zone == ShiftZone::PREP);
     assert(s2.bgColorRgb565 == 0xFF20);
     assert(s2.fgColorRgb565 == 0x0000);
     assert(std::string_view(s2.label) == "PREP");
     assert(s2.backgroundChanged == true);
 
-    // Stay in PREP at 5699 RPM -> backgroundChanged = false
-    auto s3 = sl.update(5699, 148);
+    // Stay in PREP at 5499 RPM -> backgroundChanged = false
+    auto s3 = sl.update(5499, 148);
     assert(s3.zone == ShiftZone::PREP);
     assert(s3.backgroundChanged == false);
 
-    // Enter SHIFT_SOLID at 5700 RPM -> solid red #FF0000 (0xF800), white text
-    auto s4 = sl.update(5700, 164);
+    // Enter SHIFT_SOLID at 5500 RPM -> solid red #FF0000 (0xF800), white text
+    auto s4 = sl.update(5500, 164);
     assert(s4.zone == ShiftZone::SHIFT_SOLID);
     assert(s4.bgColorRgb565 == 0xF800);
     assert(s4.fgColorRgb565 == 0xFFFF);
     assert(std::string_view(s4.label) == "SHIFT!");
     assert(s4.backgroundChanged == true);
 
-    // Stay in SHIFT_SOLID at 5999 RPM -> backgroundChanged = false
-    auto s5 = sl.update(5999, 180);
+    // Stay in SHIFT_SOLID at 5799 RPM -> backgroundChanged = false
+    auto s5 = sl.update(5799, 180);
     assert(s5.zone == ShiftZone::SHIFT_SOLID);
     assert(s5.backgroundChanged == false);
 }
@@ -95,8 +95,8 @@ void test_shift_light_zones_and_transition_only_redraws() {
 void test_shift_light_over_rev_10hz_blink_every_50ms() {
     ShiftLightController sl;
 
-    // Enter SHIFT_BLINK at 6000 RPM, t = 1000 -> red on, backgroundChanged = true
-    auto b0 = sl.update(6000, 1000);
+    // Enter SHIFT_BLINK at 5800 RPM, t = 1000 -> red on, backgroundChanged = true
+    auto b0 = sl.update(5800, 1000);
     assert(b0.zone == ShiftZone::SHIFT_BLINK);
     assert(b0.blinkOn == true);
     assert(b0.bgColorRgb565 == 0xF800);
@@ -125,8 +125,8 @@ void test_shift_light_over_rev_10hz_blink_every_50ms() {
     assert(b3.bgColorRgb565 == 0xF800);
     assert(b3.backgroundChanged == true);
 
-    // Dropping below 6000 RPM returns to SHIFT_SOLID (solid red) cleanly
-    auto b4 = sl.update(5800, 1116);
+    // Dropping below 5800 RPM returns to SHIFT_SOLID (solid red) cleanly
+    auto b4 = sl.update(5600, 1116);
     assert(b4.zone == ShiftZone::SHIFT_SOLID);
     assert(b4.blinkOn == true);
     assert(b4.bgColorRgb565 == 0xF800);
